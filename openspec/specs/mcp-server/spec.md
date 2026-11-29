@@ -4,7 +4,7 @@
 
 The stdio Model Context Protocol front-end: one server bound to one workspace, the DKF specification's tool surface plus two labelled extensions, results identical to the CLI's `--json`, error mapping, provenance defaulted from the client handshake, instructions and prompt delivery, and write serialisation.
 ## Requirements
-### Requirement: Stdio MCP server bound to one workspace
+### Requirement: MCP server bound to one workspace
 `particulars serve --mcp [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]` SHALL run a Model Context Protocol server bound at startup to exactly one workspace, resolved as every verb resolves it: the flag, then `DKF_WORKSPACE`, then `dkf.yaml`/`.dkf` discovery from the working directory. Without `--http` the server SHALL speak stdio, and SHALL write nothing to stdout except JSON-RPC. With `--http` it SHALL speak Streamable HTTP as *HTTP transport* requires, and SHALL write nothing to stdout. Without a workspace it SHALL exit with code 5 and a message on stderr, before speaking either transport. `serve` without `--mcp` SHALL be a usage error, and so SHALL `--http-token-file` without `--http`.
 
 #### Scenario: Started in a project
