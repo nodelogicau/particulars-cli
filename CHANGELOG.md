@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`install.sh` works with BusyBox `wget`**, as on Alpine. With `wget` alone,
+  finding the latest release used `--max-redirect`, which BusyBox lacks, so the
+  script failed unless `PARTICULARS_VERSION` was set. The Installer workflow
+  now also runs on linux/arm64, and with `wget` alone on Alpine and Debian.
+
 - **`serve --mcp --http <addr>` serves the workspace over MCP Streamable HTTP**,
   so hosted clients that cannot start a local process (a Cloudflare Agent, for
   one) can reach it. Without `--http`, `serve --mcp` speaks stdio as before.

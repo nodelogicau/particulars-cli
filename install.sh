@@ -41,7 +41,9 @@ latest_tag() {
   if [ "$FETCHER" = curl ]; then
     curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest"
   else
-    wget -q --max-redirect=5 -S -O /dev/null "https://github.com/${REPO}/releases/latest" 2>&1 \
+    # -S prints each response's headers to stderr, GNU and BusyBox alike;
+    # the last Location is the tag page. (BusyBox has no --max-redirect.)
+    wget -S -O /dev/null "https://github.com/${REPO}/releases/latest" 2>&1 \
       | awk 'tolower($1)=="location:"{u=$2} END{print u}'
   fi | sed -n 's#.*/tag/##p'
 }
