@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
         version: [latest, v0.2.1]
     steps:
       - uses: actions/checkout@v7
@@ -63,3 +63,36 @@ jobs:
             echo "installer accepted a bad checksum"; exit 1
           fi
           test ! -e "${{ runner.temp }}/bin2/particulars"
+
+  # Minimal images without curl: BusyBox wget on Alpine, GNU wget on Debian.
+  wget:
+    name: Install with wget (${{ matrix.image }}, ${{ matrix.version }})
+    needs: shellcheck
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["alpine:3.20", "debian:stable-slim"]
+        version: [latest, v0.2.1]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Prepare image
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update -q && apt-get install -y -q --no-install-recommends wget ca-certificates
+          fi
+          ! command -v curl
+      - name: Run installer
+        env:
+          PARTICULARS_INSTALL_DIR: /opt/bin
+          PARTICULARS_VERSION: ${{ matrix.version }}
+        run: sh install.sh
+      - name: Installed binary works
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          /opt/bin/particulars version
+          if [ "$VERSION" != latest ]; then
+            /opt/bin/particulars version | grep -q " ${VERSION#v}"
+          fi
