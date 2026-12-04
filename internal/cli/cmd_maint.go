@@ -186,8 +186,9 @@ func (a *app) emitFindings(fs query.Findings) error {
 			fmt.Fprintf(w, "%-7s %s  %s: %s\n", f.Severity, f.Path, f.Code, f.Message)
 		}
 		// Warnings before observations, then by code, so the line a reader
-		// should weigh first comes first.
-		sort.Slice(aggOrder, func(i, j int) bool {
+		// should weigh first comes first; stable, so groups sharing a code (one
+		// per author) keep first-appearance order whatever else is reported.
+		sort.SliceStable(aggOrder, func(i, j int) bool {
 			si, sj := aggregated[aggOrder[i]][0], aggregated[aggOrder[j]][0]
 			if si.Severity != sj.Severity {
 				return si.Severity == query.SeverityWarning

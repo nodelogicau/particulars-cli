@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`validate` keeps aggregate lines that share a code in a stable order.**
+  The per-author `author_unresolved` lines were sorted unstably, so a new
+  finding elsewhere could reshuffle them between runs on the same files. They
+  now keep the order in which their first object is found. Expect a one-time
+  reorder.
+
 - **`install.sh` works with BusyBox `wget`**, as on Alpine. With `wget` alone,
   finding the latest release used `--max-redirect`, which BusyBox lacks, so the
   script failed unless `PARTICULARS_VERSION` was set. The Installer workflow
