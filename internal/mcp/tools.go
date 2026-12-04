@@ -543,6 +543,7 @@ type synthesisIn struct {
 	Unresolved   string     `json:"unresolved" jsonschema:"what could not be reconciled, or exactly 'None identified'"`
 	Source       *sourceIn  `json:"source,omitempty" jsonschema:"harness is required (defaults to the connected client)"`
 	Method       string     `json:"method,omitempty" jsonschema:"reconciliation (the inputs disagreed about a fact) | qualification (each true in a different context) | positions (no evidence settles this); default reconciliation"`
+	Concludes    *bool      `json:"concludes,omitempty" jsonschema:"required with method positions and refused otherwise: true when the synthesis reaches a conclusion, false when the person keeps the tension and has chosen nothing; a concluding positions synthesis citing an open one settles it"`
 	Context      *contextIn `json:"context,omitempty"`
 	Confidence   *float64   `json:"confidence,omitempty"`
 	Timestamp    string     `json:"timestamp,omitempty" jsonschema:"RFC 3339; current is chosen by timestamp then id"`
@@ -628,14 +629,26 @@ func (s *Server) synthesisCreate(ctx context.Context, req *sdk.CallToolRequest, 
 	if !dkf.ValidMethod(method) {
 		return errResult(apperr.Usage("invalid method %q: must be reconciliation, qualification, or positions", method)), nil, nil
 	}
-	syn := &dkf.Synthesis{ID: dkf.NewID(dkf.TypeSynthesis), Subject: p.ID, Content: in.Content, Inputs: parsed, Unresolved: in.Unresolved, Source: src, Method: method, Timestamp: ts, Context: dkf.Context{Scope: sc, Topics: topics}, Confidence: conf}
+	if msg := dkf.ConcludesRefusal(method, in.Concludes); msg != "" {
+		return errResult(apperr.Usage("%s", msg)), nil, nil
+	}
+	openBefore := query.Open(g, p.ID)
+	syn := &dkf.Synthesis{ID: dkf.NewID(dkf.TypeSynthesis), Subject: p.ID, Content: in.Content, Inputs: parsed, Unresolved: in.Unresolved, Source: src, Method: method, Concludes: in.Concludes, Timestamp: ts, Context: dkf.Context{Scope: sc, Topics: topics}, Confidence: conf}
 	if err := s.ws.Create(syn); err != nil {
 		return errResult(err), nil, nil
 	}
 	if err := s.ws.UpsertIndex(syn); err != nil {
 		return errResult(err), nil, nil
 	}
-	return okResult(fmt.Sprintf("Synthesised %s about %s from %d inputs", syn.ID, p.Label, len(parsed))), map[string]any{"synthesis": syn, "path": s.rel(syn.ID), "warnings": warnings}, nil
+	settles := []string{}
+	if g2, err := s.load(); err == nil {
+		settles = query.Settles(g2, syn, openBefore)
+	}
+	msg := fmt.Sprintf("Synthesised %s about %s from %d inputs", syn.ID, p.Label, len(parsed))
+	if len(settles) > 0 {
+		msg += "; settles " + strings.Join(settles, ", ")
+	}
+	return okResult(msg), map[string]any{"synthesis": syn, "path": s.rel(syn.ID), "warnings": warnings, "settles": settles}, nil
 }
 
 // --- queries ----------------------------------------------------------------
@@ -702,11 +715,17 @@ func (s *Server) knowledgeRecall(ctx context.Context, req *sdk.CallToolRequest, 
 	}
 	entries := query.Recall(g, opts)
 	out["entries"], out["count"] = entries, len(entries)
+	if opts.Subject != "" {
+		out["open"] = query.OpenEntries(entries)
+	}
 	cur := ""
 	for _, e := range entries {
 		if e.Current {
 			cur = e.ID
 		}
+	}
+	if cur != "" && query.HeldOpenCurrent(entries) == cur {
+		cur += " (held open)"
 	}
 	return okResult(fmt.Sprintf("%d entries; current: %s", len(entries), orNone(cur))), out, nil
 }

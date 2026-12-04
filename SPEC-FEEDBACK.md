@@ -334,6 +334,23 @@ appended to the instructions under a heading naming the file, capped at
 Proposal: bless the filename and the delivery as optional, so a workspace's
 rules survive a change of tool.
 
+## Open, unfiled: does a withdrawn synthesis in the lineage settle an open one?
+
+`conflict-semantics` (after nodelogicau/particulars#76) puts a synthesis in
+`open` when no other synthesis *in the lineage of `current`* that carries
+`concludes` cites it directly. It excludes withdrawn *members* of `open`, but
+says nothing about withdrawn *citers*. The lineage is defined by `inputs`
+alone, so a withdrawn synthesis can sit inside it: `syn_later` (current) cites
+`syn_choice` (`concludes: true`, since retracted), which cites `syn_hold`
+(`concludes: false`).
+
+The implementation (#37) follows the text as written: the withdrawn citer
+still settles, and `syn_hold` is not open. The particular is reported anyway,
+because `syn_later` is stale through the retraction, so the harness revisits
+it. The alternative is that a withdrawn citer doesn't count, which reopens
+`syn_hold` until the stale synthesis is replaced. Proposal: say which one
+holds. Changing this later affects only which citers count.
+
 ## 10. Smaller notes ([#10](https://github.com/nodelogicau/particulars/issues/10))
 
 - `DSYNTHESIS` "extends `DCLAIM`" but the example carries `produced-by` and no

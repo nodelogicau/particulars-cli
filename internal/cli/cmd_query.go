@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -85,6 +86,7 @@ content matches are marked. With --query, --limit counts particulars
 				if class := g.ClassOf(opts.Subject); len(class) > 1 {
 					out["class"] = class
 				}
+				out["open"] = query.OpenEntries(entries)
 			}
 			return a.emit(out, func(w io.Writer) {
 				if len(entries) == 0 {
@@ -136,8 +138,13 @@ func (a *app) recallByQuery(g *store.Graph, text string, opts query.RecallOption
 func printEntries(w io.Writer, entries []query.Entry, subject string) {
 	for _, e := range entries {
 		flags := ""
-		if e.Current {
+		switch {
+		case e.Current && e.Open:
+			flags += " [current, held open]"
+		case e.Current:
 			flags += " [current]"
+		case e.Open:
+			flags += " [open]"
 		}
 		if e.Unsynthesised {
 			flags += " [unsynthesised]"
@@ -312,7 +319,11 @@ contents contradict — that is the agent's job.`,
 						fmt.Fprintf(w, "  members:       %s\n", strings.Join(r.Members, ", "))
 					}
 					if r.Current != "" {
-						fmt.Fprintf(w, "  current:       %s\n", r.Current)
+						held := ""
+						if slices.Contains(r.Open, r.Current) {
+							held = " (held open)"
+						}
+						fmt.Fprintf(w, "  current:       %s%s\n", r.Current, held)
 					} else {
 						fmt.Fprintf(w, "  current:       (none)\n")
 					}
@@ -321,6 +332,9 @@ contents contradict — that is the agent's job.`,
 					}
 					if len(r.Stale) > 0 {
 						fmt.Fprintf(w, "  stale:         %s\n", strings.Join(r.Stale, ", "))
+					}
+					if len(r.Open) > 0 {
+						fmt.Fprintf(w, "  open:          %s\n", strings.Join(r.Open, ", "))
 					}
 				}
 			}); err != nil {

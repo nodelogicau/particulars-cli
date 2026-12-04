@@ -6,7 +6,10 @@
 // what the encoder emits. Keep the two in sync.
 package dkf
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // Format identifiers. A dkf/0.1 workspace is flat; a dkf/0.2 workspace is
 // sharded by the minting month of each id (see MonthOf).
@@ -196,13 +199,17 @@ func ValidMethod(m string) bool {
 // Spec order: id, type, subject, content, inputs, unresolved, source,
 // method, timestamp, context, confidence, retracted.
 type Synthesis struct {
-	ID         string     `yaml:"id" json:"id"`
-	Subject    string     `yaml:"subject" json:"subject"`
-	Content    string     `yaml:"content" json:"content"`
-	Inputs     []Input    `yaml:"inputs" json:"inputs"`
-	Unresolved string     `yaml:"unresolved" json:"unresolved"`
-	Source     Source     `yaml:"source" json:"source"`
-	Method     string     `yaml:"method,omitempty" json:"method,omitempty"`
+	ID         string  `yaml:"id" json:"id"`
+	Subject    string  `yaml:"subject" json:"subject"`
+	Content    string  `yaml:"content" json:"content"`
+	Inputs     []Input `yaml:"inputs" json:"inputs"`
+	Unresolved string  `yaml:"unresolved" json:"unresolved"`
+	Source     Source  `yaml:"source" json:"source"`
+	Method     string  `yaml:"method,omitempty" json:"method,omitempty"`
+	// Concludes is set only on a positions synthesis: true when it reaches
+	// an evaluative conclusion, false when it holds its inputs open. Nil is
+	// absent; read it through ConcludesOrDefault.
+	Concludes  *bool      `yaml:"concludes,omitempty" json:"concludes,omitempty"`
 	Timestamp  time.Time  `yaml:"timestamp" json:"timestamp"`
 	Context    Context    `yaml:"context" json:"context"`
 	Confidence *float64   `yaml:"confidence,omitempty" json:"confidence,omitempty"`
@@ -219,7 +226,40 @@ type Synthesis struct {
 	// basis_not_inferred; it is kept only so that can be seen, is never
 	// traversed, and is never serialised.
 	StrayBasis []string `yaml:"-" json:"-"`
+	// StrayConcludes is the raw text of a `concludes` that is not a YAML
+	// boolean. Concludes stays nil, so the synthesis is read as carrying no
+	// field; it is kept only so validate can report it, and never serialised.
+	StrayConcludes *string `yaml:"-" json:"-"`
 }
+
+// ConcludesOrDefault is the read value of concludes: the field when present,
+// otherwise true. A positions synthesis written before the field existed is
+// read as concluding, and reconciliation and qualification always conclude.
+func (s *Synthesis) ConcludesOrDefault() bool {
+	if s.Concludes != nil {
+		return *s.Concludes
+	}
+	return true
+}
+
+// ConcludesRefusal is why a writer must refuse the pair (method, concludes),
+// or "" when it may write it: a positions synthesis must say whether it
+// concludes, and no other method may say so. method "" is the default.
+func ConcludesRefusal(method string, concludes *bool) string {
+	if method == "" {
+		method = DefaultMethod
+	}
+	switch {
+	case method == MethodPositions && concludes == nil:
+		return "a positions synthesis must say whether it concludes: true when it reaches a conclusion, false when the inputs are held open and nothing is chosen"
+	case method != MethodPositions && concludes != nil:
+		return fmt.Sprintf("concludes is valid only with method positions, not %s, which always concludes", method)
+	}
+	return ""
+}
+
+// HeldOpen reports whether s carries concludes: false.
+func (s *Synthesis) HeldOpen() bool { return s.Concludes != nil && !*s.Concludes }
 
 // Merge is a merge record: a declaration that two URIs denote the same
 // particular. It is a record about objects, not a knowledge object.
