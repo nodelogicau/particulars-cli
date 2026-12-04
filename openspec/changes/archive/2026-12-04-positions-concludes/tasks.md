@@ -48,4 +48,4 @@
 
 - [x] 8.1 `go test ./...`, `golangci-lint run`, and `openspec validate positions-concludes --strict` pass.
 - [x] 8.2 Run `validate` and `conflicts` against the dogfood workspaces and check that the new output is as expected.
-- [ ] 8.3 Comment on #37 linking the PR, and close it on merge.
+- [x] 8.3 Comment on #37 linking the PR, and close it on merge.
