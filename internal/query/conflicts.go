@@ -1,6 +1,7 @@
 package query
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 
@@ -19,7 +20,27 @@ type Report struct {
 	Current       string   `json:"current,omitempty"`
 	Unsynthesised []string `json:"unsynthesised"`
 	Stale         []string `json:"stale"`
-	Priority      int      `json:"priority"`
+	// Open is the held-open syntheses in the lineage of current. It is
+	// returned, never reported: it does not count toward Priority and does
+	// not make a particular reportable. Omitted for a claim set, which has
+	// no class for open to be defined over.
+	Open     []string `json:"open"`
+	Priority int      `json:"priority"`
+
+	claimSet bool
+}
+
+// MarshalJSON omits open from a claim-set report and keeps it, as [] when
+// empty, on every particular report.
+func (r Report) MarshalJSON() ([]byte, error) {
+	type plain Report
+	if r.claimSet {
+		return json.Marshal(struct {
+			plain
+			Open []string `json:"open,omitempty"`
+		}{plain: plain(r)})
+	}
+	return json.Marshal(plain(r))
 }
 
 // Analyse computes the conflict structure for the class containing p,
@@ -36,6 +57,7 @@ func Analyse(g *store.Graph, p *dkf.Particular) Report {
 		r.Current = cur.ID
 		closure(g, cur, reconciled)
 	}
+	r.Open = openSet(g, members, cur, reconciled)
 	memo := map[string]bool{}
 	for _, a := range g.ClassAssertions(members) {
 		if a.GetRetracted() != nil {
@@ -62,7 +84,7 @@ func Analyse(g *store.Graph, p *dkf.Particular) Report {
 // member rests on is not limited to what the caller named. Unknown ids are an
 // error.
 func AnalyseSet(g *store.Graph, ids []string) (Report, error) {
-	r := Report{Unsynthesised: []string{}, Stale: []string{}}
+	r := Report{Unsynthesised: []string{}, Stale: []string{}, claimSet: true}
 	var members []dkf.Assertion
 	seen := map[string]bool{}
 	for _, id := range ids {
@@ -130,6 +152,86 @@ func CitesRetracted(g *store.Graph, a dkf.Assertion, memo map[string]bool) bool 
 	}
 	memo[id] = stale
 	return stale
+}
+
+// Open returns the held-open syntheses for the class containing subject:
+// see openSet.
+func Open(g *store.Graph, subject string) []string {
+	members := g.ClassOf(subject)
+	cur := CurrentForClass(g, members)
+	reconciled := map[string]bool{}
+	if cur != nil {
+		closure(g, cur, reconciled)
+	}
+	return openSet(g, members, cur, reconciled)
+}
+
+// Settles names what writing s settled: the members of before (open for s's
+// class before the write) that are no longer open in g, the graph after it,
+// and that s cites directly. Only a synthesis with concludes: true settles.
+// An open synthesis that left the lineage because s does not reach it is not
+// settled — it is unsynthesised and reported — and a backdated s that did not
+// become current settles nothing, since open is unchanged. Never nil.
+func Settles(g *store.Graph, s *dkf.Synthesis, before []string) []string {
+	out := []string{}
+	if s.Concludes == nil || !*s.Concludes {
+		return out
+	}
+	after := map[string]bool{}
+	for _, id := range Open(g, s.Subject) {
+		after[id] = true
+	}
+	cites := map[string]bool{}
+	for _, in := range s.Inputs {
+		cites[in.ID] = true
+	}
+	for _, id := range before {
+		if !after[id] && cites[id] {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// openSet computes open for a class whose current is cur and whose
+// reconciled set (the transitive inputs of cur) is given. The lineage L is
+// cur plus reconciled. A synthesis is open when it is in L, is not
+// retracted, has its subject in the class, carries concludes: false, and is
+// cited directly by no synthesis in L that carries concludes. A citer counts
+// by the field, not by its method (the index carries no method), and counts
+// even when retracted: L is defined by inputs alone. The result is sorted and
+// never nil.
+func openSet(g *store.Graph, members []string, cur *dkf.Synthesis, reconciled map[string]bool) []string {
+	open := []string{}
+	if cur == nil {
+		return open
+	}
+	lineage := []*dkf.Synthesis{cur}
+	for id := range reconciled {
+		if s, ok := g.Assertion(id).(*dkf.Synthesis); ok {
+			lineage = append(lineage, s)
+		}
+	}
+	cited := map[string]bool{}
+	for _, s := range lineage {
+		if s.Concludes == nil {
+			continue
+		}
+		for _, in := range s.Inputs {
+			cited[in.ID] = true
+		}
+	}
+	inClass := map[string]bool{}
+	for _, m := range members {
+		inClass[m] = true
+	}
+	for _, s := range lineage {
+		if s.HeldOpen() && s.Retracted == nil && inClass[s.Subject] && !cited[s.ID] {
+			open = append(open, s.ID)
+		}
+	}
+	sort.Strings(open)
+	return open
 }
 
 // Closure marks every transitive input of s in seen.

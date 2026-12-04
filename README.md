@@ -196,11 +196,11 @@ pushed by a workflow when a knowledge pull request is merged. See
 | `claim assert --subject P (--content T \| --content-file F\|-) --evidential observed\|inferred\|held [--basis ID]… [--author A] [--document D] [--document-author W] [--hash-document] [--quote Q] […]` | Record a claim with its warrant, optionally with checkable evidence; `--document-author` names who produced what was read (see [docs/provenance.md](docs/provenance.md)); `--basis` names the claims and syntheses an inferred claim was inferred from |
 | `retract <id> --reason R [--superseded-by id]` | Append a retraction block to a claim, synthesis, or merge (`claim retract` is an alias) |
 | `particular merge <a> <b> [--reason R]` | Declare two URIs the same particular; writes `merges/mrg_….yaml` |
-| `synthesis create --subject P --input id:role[:weight]… --unresolved U […]` | Record a synthesis the agent has reasoned |
+| `synthesis create --subject P --input id:role[:weight]… --unresolved U [--method M] [--concludes true\|false] […]` | Record a synthesis the agent has reasoned; a `positions` synthesis says whether it concludes, and the result names any held-open synthesis it `settles` |
 | `recall [P] [--author W] [--topic T]… [--scope S] [--include-retracted] [--limit N]` | Claims and syntheses in lineage order; current synthesis marked. `--author` returns what a particular asserted or is reported for, labelled `relations` |
 | `topics [P] [--scope S] [--include-retracted]` | Topics in use, with assertion and particular counts |
 | `lineage <id> [--depth N]` | Provenance tree of a claim or synthesis: synthesis `inputs` by role and inferred claims' `basis`, each object expanded once (`repeated: true` thereafter) |
-| `conflicts [P] [--fail-on-conflicts]` | Unsynthesised claims and stale syntheses per particular |
+| `conflicts [P] [--fail-on-conflicts]` | Unsynthesised claims and stale syntheses per particular, with the tensions held `open` |
 | `unresolved [P] [--include-none] [--scope S]` | What each current synthesis admits it could not settle, oldest first |
 | `index [--check]` | Rebuild `index.yaml`, or verify it (exit 4 on drift) |
 | `validate` | Structural and referential checks; exit 4 on errors |
@@ -248,10 +248,24 @@ merge class) it computes:
 - **current** — the most recent non-retracted synthesis, by `timestamp` then id
 - **unsynthesised** — non-retracted claims and syntheses not reconciled into it
 - **stale** — syntheses that cite a retracted input, directly or transitively
+- **open** — tensions held on purpose: `positions` syntheses with `concludes: false`
+  in the lineage of `current`, until a synthesis carrying `concludes` cites one
+  directly. One with `concludes: true` settles it; one with `concludes: false`
+  carries it forward and is listed in its place. A `reconciliation` or
+  `qualification` that cites it, because it was `current`, leaves it open.
 
-and reports the particular when there is something to reconcile. Deciding whether an
-unsynthesised claim extends or contradicts the current belief is the agent's call.
-`recall` marks the same facts on each entry (`current`, `unsynthesised`).
+and reports the particular when there is something to reconcile. `open` is returned
+with each report but never causes one: a tension held on purpose is not outstanding
+work. Deciding whether an unsynthesised claim extends or contradicts the current belief
+is the agent's call. `recall` marks the same facts on each entry (`current`,
+`unsynthesised`, `open`), and a `current` that is also `open` is held open, not the
+belief.
+
+`synthesis create --method positions` requires `--concludes`: `true` when the synthesis
+reaches a judgement, `false` when the person keeps the tension and has chosen nothing.
+Every other method refuses it. A `positions` synthesis written before the field existed
+is read as concluding, and `validate` counts them in one informational
+`positions_without_concludes` line.
 
 A synthesis that settles everything still needs `--unresolved`; the conventional value
 is the exact string `None identified`.

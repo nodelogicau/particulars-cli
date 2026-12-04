@@ -44,6 +44,10 @@ type Entry struct {
 	Inputs        []dkf.Input `json:"inputs,omitempty"`
 	Unresolved    string      `json:"unresolved,omitempty"`
 	Method        string      `json:"method,omitempty"`
+	Concludes     *bool       `json:"concludes,omitempty"`
+	// Open marks a member of its class's open set. On the current entry it
+	// means current is held open: the latest word, but not a belief.
+	Open bool `json:"open,omitempty"`
 	// Matched marks, in recall by query, an object whose content matched.
 	Matched bool `json:"matched,omitempty"`
 }
@@ -63,6 +67,7 @@ func entryFor(g *store.Graph, a dkf.Assertion) Entry {
 		e.Inputs = s.Inputs
 		e.Unresolved = s.Unresolved
 		e.Method = s.Method
+		e.Concludes = s.Concludes
 	}
 	return e
 }
@@ -102,13 +107,18 @@ func CurrentSynthesis(g *store.Graph, subject string) *dkf.Synthesis {
 type classState struct {
 	current    string
 	reconciled map[string]bool
+	open       map[string]bool
 }
 
 func stateFor(g *store.Graph, members []string) classState {
-	st := classState{reconciled: map[string]bool{}}
-	if cur := CurrentForClass(g, members); cur != nil {
+	st := classState{reconciled: map[string]bool{}, open: map[string]bool{}}
+	cur := CurrentForClass(g, members)
+	if cur != nil {
 		st.current = cur.ID
 		closure(g, cur, st.reconciled)
+	}
+	for _, id := range openSet(g, members, cur, st.reconciled) {
+		st.open[id] = true
 	}
 	return st
 }
@@ -176,9 +186,35 @@ func Recall(g *store.Graph, opts RecallOptions) []Entry {
 		st := stateOf(a.SubjectID())
 		e.Current = st.current == e.ID
 		e.Unsynthesised = !e.Retracted && !e.Current && !st.reconciled[e.ID]
+		e.Open = st.open[e.ID]
 		out = append(out, e)
 	}
 	return out
+}
+
+// OpenEntries returns the ids of the entries marked open, sorted, never nil.
+// Recall by particular reports this as its top-level open: built from what
+// the filters admitted, so a scope filter never leaks the id of a synthesis
+// it excluded.
+func OpenEntries(entries []Entry) []string {
+	out := []string{}
+	for _, e := range entries {
+		if e.Open {
+			out = append(out, e.ID)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// HeldOpenCurrent returns the id of the current entry when it is held open.
+func HeldOpenCurrent(entries []Entry) string {
+	for _, e := range entries {
+		if e.Current && e.Open {
+			return e.ID
+		}
+	}
+	return ""
 }
 
 func hasAllTopics(have, want []string) bool {

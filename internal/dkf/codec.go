@@ -229,6 +229,9 @@ func synthesisNode(s *Synthesis) *yaml.Node {
 	addStrAlways(m, "unresolved", s.Unresolved)
 	addKV(m, "source", sourceNode(s.Source))
 	addStr(m, "method", s.Method)
+	if s.Concludes != nil {
+		addKV(m, "concludes", plain("!!bool", strconv.FormatBool(*s.Concludes)))
+	}
 	addTime(m, "timestamp", s.Timestamp)
 	addKV(m, "context", contextNode(s.Context))
 	addFloat(m, "confidence", s.Confidence)
@@ -288,6 +291,7 @@ type synthesisFile struct {
 	Source     *Source     `yaml:"source"`
 	ProducedBy *ProducedBy `yaml:"produced-by"`
 	Method     string      `yaml:"method"`
+	Concludes  yaml.Node   `yaml:"concludes"`
 	Timestamp  time.Time   `yaml:"timestamp"`
 	Context    Context     `yaml:"context"`
 	Confidence *float64    `yaml:"confidence"`
@@ -300,6 +304,18 @@ func (f *synthesisFile) toSynthesis() *Synthesis {
 		ID: f.ID, Subject: f.Subject, Content: f.Content, Inputs: f.Inputs, Unresolved: f.Unresolved,
 		Method: f.Method, Timestamp: f.Timestamp, Context: f.Context, Confidence: f.Confidence, Retracted: f.Retracted,
 		StrayBasis: f.Basis,
+	}
+	if n := &f.Concludes; n.Kind != 0 {
+		var b bool
+		if n.Kind == yaml.ScalarNode && n.Tag == "!!bool" && n.Decode(&b) == nil {
+			s.Concludes = &b
+		} else {
+			raw := n.Value
+			if n.Kind != yaml.ScalarNode {
+				raw = fmt.Sprintf("<%s>", n.ShortTag())
+			}
+			s.StrayConcludes = &raw
+		}
 	}
 	switch {
 	case f.Source != nil && f.ProducedBy != nil:

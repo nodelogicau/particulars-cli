@@ -35,6 +35,11 @@ const (
 	// CodeSelfBasis: a claim names itself as what it was inferred from.
 	// Reported apart from cycle, whose fix is elsewhere in the graph.
 	CodeSelfBasis = "self_basis"
+	// CodeConcludesNotPositions: concludes on a synthesis whose method is not
+	// positions (no method reads as reconciliation). Reconciliation and
+	// qualification always conclude. The file is still read, and its field
+	// still counts where open reads it, since the index carries no method.
+	CodeConcludesNotPositions = "concludes_not_positions"
 )
 
 // Problem is one field-level defect in an object.
@@ -241,6 +246,12 @@ func ValidateSynthesis(s *Synthesis) Problems {
 	}
 	ps = append(ps, checkContext(s.Context)...)
 	ps = append(ps, checkConfidence(s.Confidence)...)
+	if s.Concludes != nil && s.Method != MethodPositions {
+		ps = append(ps, Problem{Code: CodeConcludesNotPositions, Field: "concludes", Message: fmt.Sprintf("concludes is valid only on method positions, not %q", methodOrDefault(s.Method))})
+	}
+	if s.StrayConcludes != nil {
+		ps = append(ps, Problem{Code: CodeInvalidEnum, Field: "concludes", Message: fmt.Sprintf("concludes must be true or false, got %q; read as absent", *s.StrayConcludes)})
+	}
 	if s.StrayBasis != nil {
 		ps = append(ps, Problem{Code: CodeBasisNotInferred, Field: "basis", Message: "a synthesis cites through inputs and carries no basis; the basis is ignored"})
 	}
@@ -248,6 +259,13 @@ func ValidateSynthesis(s *Synthesis) Problems {
 		ps = append(ps, ValidateRetracted(s.Retracted)...)
 	}
 	return ps
+}
+
+func methodOrDefault(m string) string {
+	if m == "" {
+		return DefaultMethod
+	}
+	return m
 }
 
 // ValidateRetracted checks a retraction block.

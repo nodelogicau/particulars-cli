@@ -53,7 +53,11 @@ const (
 	// was inferred from. A corpus fact: every claim written before basis
 	// existed carries it, and none can be given one.
 	CodeInferredWithoutBasis = "inferred_without_basis"
-	CodeOrphanParticular     = "orphan_particular"
+	// CodePositionsWithoutConcludes: a positions synthesis written before
+	// concludes existed. Read as concluding; the file can never be given the
+	// field, so it is a fact about the corpus.
+	CodePositionsWithoutConcludes = "positions_without_concludes"
+	CodeOrphanParticular          = "orphan_particular"
 	// CodeAuthorUnresolved / CodeAuthorAmbiguous: an author value that
 	// resolves to no particular, or a bare name matching several. Both are
 	// facts about the corpus, aggregated per value: the action that clears
@@ -181,7 +185,7 @@ func (fs Findings) HasErrors() bool {
 func IsCorpusFact(code string) bool {
 	switch code {
 	case CodeLegacyProducedBy, CodeLegacyID, CodeLegacyDocumentURI, CodeEmptyQuote, CodeHashNoncanonical,
-		CodeUndeclared, CodeConfidenceOnUndeclared, CodeInferredWithoutBasis, CodeUnverifiedDocument,
+		CodeUndeclared, CodeConfidenceOnUndeclared, CodeInferredWithoutBasis, CodePositionsWithoutConcludes, CodeUnverifiedDocument,
 		CodeAuthorUnresolved, CodeAuthorAmbiguous, CodeURLInContent:
 		return true
 	}
@@ -227,6 +231,12 @@ func Validate(w *store.Workspace) (Findings, error) {
 		}
 		if syn, ok := obj.(*dkf.Synthesis); ok && syn.Method != "" && !dkf.ValidMethod(syn.Method) {
 			add(SeverityWarning, path, CodeUnknownMethod, fmt.Sprintf("method %q is outside the vocabulary (reconciliation, qualification, positions); read leniently", syn.Method))
+		}
+		if syn, ok := obj.(*dkf.Synthesis); ok && syn.Method == dkf.MethodPositions && syn.Concludes == nil && syn.StrayConcludes == nil {
+			add(SeverityInfo, path, CodePositionsWithoutConcludes, "positions synthesis predates concludes and is read as concluding; a held-open tension is recorded by a new synthesis with concludes: false")
+		}
+		if s, ok := obj.(*dkf.Synthesis); ok && s.StrayConcludes != nil {
+			continue // invalid_enum on concludes names the cause; the encoder drops the value
 		}
 		if s, ok := obj.(*dkf.Synthesis); ok && s.LegacyProducedBy {
 			add(SeverityWarning, path, CodeLegacyProducedBy, "provenance was read from a legacy produced-by block; new syntheses write source")

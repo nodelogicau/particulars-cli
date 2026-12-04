@@ -147,6 +147,10 @@ type Entry struct {
 	Topics         []string `yaml:"topics,omitempty" json:"topics,omitempty"`
 	Timestamp      string   `yaml:"timestamp,omitempty" json:"timestamp,omitempty"`
 	Inputs         []string `yaml:"inputs,omitempty" json:"inputs,omitempty"`
+	// Concludes mirrors a synthesis's boolean concludes, so open can be
+	// computed from the index alone. Absent when the file has none, or has
+	// a value that is not a boolean, exactly as a reader of the file sees it.
+	Concludes *bool `yaml:"concludes,omitempty" json:"concludes,omitempty"`
 	// Basis mirrors an inferred claim's basis, so staleness through it can be
 	// computed from the index alone. Kept apart from Inputs: a claim entry
 	// never carries inputs, and "has inputs" still means "is a synthesis".
@@ -166,7 +170,7 @@ type Entry struct {
 var knownEntryFields = map[string]bool{
 	"id": true, "type": true, "uri": true, "uris": true, "claims": true,
 	"subject": true, "author": true, "document-author": true, "scope": true,
-	"topics": true, "timestamp": true, "inputs": true, "basis": true, "retracted": true,
+	"topics": true, "timestamp": true, "inputs": true, "concludes": true, "basis": true, "retracted": true,
 }
 
 // MarshalYAML emits the known fields in struct order. An entry carrying
@@ -253,6 +257,9 @@ func EntryFor(obj dkf.Object) Entry {
 		}
 		if o.GetTimestamp().IsZero() {
 			e.Timestamp = ""
+		}
+		if s, ok := o.(*dkf.Synthesis); ok {
+			e.Concludes = s.Concludes
 		}
 		return e
 	}

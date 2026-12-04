@@ -45,8 +45,20 @@ func parseInput(spec string) (dkf.Input, error) {
 	return in, nil
 }
 
+// parseConcludes reads --concludes. It is a string flag, not a bool, so that
+// "--concludes false" parses with the value as a separate argument.
+func parseConcludes(s string) (bool, error) {
+	switch s {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	}
+	return false, usageErr("invalid --concludes %q: true (the synthesis reaches a conclusion) or false (the inputs are held open)", s)
+}
+
 func (a *app) synthesisCreateCmd() *cobra.Command {
-	var subject, content, contentFile, unresolved, method, scope, confidence, timestamp string
+	var subject, content, contentFile, unresolved, method, concludes, scope, confidence, timestamp string
 	var inputs, topics []string
 	var prov provenanceFlags
 	cmd := &cobra.Command{
@@ -58,6 +70,13 @@ input to later syntheses. Its source must name the harness that produced it.
 --unresolved is mandatory. State what could not be reconciled; when nothing is
 outstanding use the exact conventional value "None identified", so tooling can
 tell "considered and empty" from "forgotten".
+
+--concludes is required with --method positions and refused with any other
+method: true when the synthesis reaches an evaluative conclusion, false when
+the person keeps the tension and has chosen nothing. A held-open synthesis is
+listed in open by conflicts and recall until a positions synthesis with
+--concludes true cites it directly, which settles it; the result names
+everything a write settled under settles.
 
 The current synthesis for a particular is the most recent by --timestamp (then
 id), so a backdated synthesis does not displace a newer one.`,
@@ -131,9 +150,21 @@ id), so a backdated synthesis does not displace a newer one.`,
 			if !dkf.ValidMethod(method) {
 				return usageErr("invalid --method %q: reconciliation (the inputs disagreed about a fact), qualification (each true in a different context), or positions (no evidence settles this)", method)
 			}
+			var concl *bool
+			if cmd.Flags().Changed("concludes") {
+				v, err := parseConcludes(concludes)
+				if err != nil {
+					return err
+				}
+				concl = &v
+			}
+			if msg := dkf.ConcludesRefusal(method, concl); msg != "" {
+				return usageErr("%s", msg)
+			}
+			openBefore := query.Open(g, p.ID)
 			s := &dkf.Synthesis{
 				ID: dkf.NewID(dkf.TypeSynthesis), Subject: p.ID, Content: text, Inputs: parsed, Unresolved: unresolved,
-				Source: src, Method: method, Timestamp: ts,
+				Source: src, Method: method, Concludes: concl, Timestamp: ts,
 				Context: dkf.Context{Scope: sc, Topics: topics}, Confidence: conf,
 			}
 			if err := ws.Create(s); err != nil {
@@ -146,17 +177,22 @@ id), so a backdated synthesis does not displace a newer one.`,
 			// as during validate — reported, never blocking: a wider synthesis
 			// is permitted, and refusing it would push authors toward writing
 			// standalone claims with no inputs, losing the lineage.
+			settles := []string{}
 			if g2, err := loadGraph(ws); err == nil {
 				if msg := query.ScopeWiderThanInputs(g2, s); msg != "" {
 					warnings = append(warnings, msg)
 				}
+				settles = query.Settles(g2, s, openBefore)
 			}
 			if warnings == nil {
 				warnings = []string{}
 			}
 			path, _ := ws.Path(s.ID)
-			return a.emit(map[string]any{"synthesis": s, "path": ws.Rel(path), "warnings": warnings}, func(w io.Writer) {
+			return a.emit(map[string]any{"synthesis": s, "path": ws.Rel(path), "warnings": warnings, "settles": settles}, func(w io.Writer) {
 				fmt.Fprintf(w, "Synthesised %s about %s (%s) from %s\n  %s\n", s.ID, p.Label, p.ID, plural(len(parsed), "input"), ws.Rel(path))
+				for _, id := range settles {
+					fmt.Fprintf(w, "  settles: %s (was held open)\n", id)
+				}
 				for _, wmsg := range warnings {
 					fmt.Fprintf(w, "  warning: %s\n", wmsg)
 				}
@@ -169,6 +205,7 @@ id), so a backdated synthesis does not displace a newer one.`,
 	cmd.Flags().StringArrayVar(&inputs, "input", nil, "<id>:<thesis|antithesis>[:<primary|qualifying>] (repeatable, required)")
 	cmd.Flags().StringVar(&unresolved, "unresolved", "", "what could not be reconciled (required; \"None identified\" when nothing)")
 	cmd.Flags().StringVar(&method, "method", "", "reconciliation|qualification|positions (default "+dkf.DefaultMethod+")")
+	cmd.Flags().StringVar(&concludes, "concludes", "", "true|false: required with --method positions, refused otherwise")
 	cmd.Flags().StringVar(&prov.author, "author", "", "source.author (default: $DKF_AUTHOR, then dkf.yaml)")
 	cmd.Flags().StringVar(&prov.harness, "harness", "", "source.harness, required (default: $DKF_HARNESS, then dkf.yaml)")
 	cmd.Flags().StringVar(&prov.model, "model", "", "source.model (default: $DKF_MODEL, then dkf.yaml)")

@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **A `positions` synthesis says whether it concludes, and held-open tensions
+  form a set, `open` (#37, nodelogicau/particulars#75).**
+  - **`synthesis create --concludes true|false`** and the MCP `concludes`
+    parameter. A `positions` synthesis requires it, and every other method
+    refuses it. It is written immediately after `method`.
+  - **`open`** lists the `concludes: false` syntheses in the lineage of
+    `current` that no synthesis carrying `concludes` cites directly.
+    `conflicts`/`conflict_detect` return it with each report, but it never
+    causes a report or adds to priority. The claim-set form of
+    `conflict_detect` has no `open`.
+  - **Writes name what they settle.** A synthesis with `concludes: true` that
+    cites an open one settles it. The result lists those under `settles`.
+  - **Recall** marks open entries `open: true`, returns `open` for the
+    particular, and labels a held-open current `[current, held open]`.
+  - **`validate`** reports `concludes_not_positions` and a non-boolean
+    `concludes` as errors, though the file is still read. It reports legacy
+    `positions` syntheses as one informational `positions_without_concludes`
+    line. They are read as concluding.
+  - **Index** synthesis entries carry `concludes`, so `open` can be computed
+    from the index alone.
+
 - **`validate` keeps aggregate lines that share a code in a stable order.**
   The per-author `author_unresolved` lines were sorted unstably, so a new
   finding elsewhere could reshuffle them between runs on the same files. They

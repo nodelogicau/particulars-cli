@@ -97,15 +97,15 @@ modifier inside double quotes too, so `"$id:thesis"` silently becomes
 | Create a thing | `particulars particular define --label "<label>" [--uri <uri>] [--alias <a>]... --json` → `{particular, created}` |
 | Record a fact | `particulars claim assert --subject "<thing>" --content "<statement>" --evidential observed\|inferred\|held --document <evidence> [--document-author <who>] [--basis <id>]... [--topic <t>]... [--confidence 0..1] [--scope personal\|organisation\|public] --json` |
 | Multi-line content | add `--content-file -` and pipe the text on stdin (instead of `--content`) |
-| Reconcile | `particulars synthesis create --subject "<thing>" --input <id>:thesis --input <id>:antithesis [--input <id>:thesis:qualifying] --unresolved "<what remains open>" --content "<resolution with reasoning>" --json` |
-| What is believed | `particulars recall "<thing>" [--topic <t>]... [--scope <s>] [--limit <n>] --json` → `{entries: [...]}`, oldest first, `current: true` on the live synthesis |
+| Reconcile | `particulars synthesis create --subject "<thing>" --input <id>:thesis --input <id>:antithesis [--input <id>:thesis:qualifying] [--method positions --concludes true\|false] --unresolved "<what remains open>" --content "<resolution with reasoning>" --json` → `{synthesis, settles}` |
+| What is believed | `particulars recall "<thing>" [--topic <t>]... [--scope <s>] [--limit <n>] --json` → `{entries: [...], open}`, oldest first, `current: true` on the live synthesis, `open: true` on a tension held open |
 | Search by words | `particulars recall --query "<words or question>" [--limit <n>] --json` → `{particulars: [{particular, resolution, entries}], omitted}`; use when you don't know the thing's name — it matches labels, aliases, and content (any word), exact names first, matching entries `matched: true`, 10 particulars unless `--limit`. Prefer `recall "<thing>"` when you know the name |
 | Who said what | `particulars recall --author <who> --json` — everything that particular asserted (`relations: [asserted]`) or is reported for (`[reported]`); combinable with a subject |
 | Across things | `particulars recall --topic <t> --json` |
 | What the workspace already uses | `particulars register --json` → `{particulars: [...], topics: [...]}`; read once before choosing a subject or a tag |
 | Which tags exist | `particulars topics ["<thing>"] --json` → `{topics: [{topic, assertions, particulars}]}`; check before inventing a new tag |
 | Why is it believed | `particulars lineage <id> [--depth <n>] --json` → nested tree of inputs with roles, and of each inferred claim's `basis` |
-| What needs work | `particulars conflicts ["<thing>"] --json` → `{reports: [{particular, current, unsynthesised, stale, priority}]}` |
+| What needs work | `particulars conflicts ["<thing>"] --json` → `{reports: [{particular, current, unsynthesised, stale, open, priority}]}`; `open` is never work |
 | What is still open | `particulars unresolved ["<thing>"] [--include-none] --json` → `{entries: [{particular, synthesis, timestamp, unresolved, unsynthesised}]}`; each current synthesis's `unresolved`, oldest first — the questions the belief admits, beside the structure `conflicts` reports. `None identified` is hidden unless `--include-none` |
 | Show the shape | `particulars export --format mermaid --subject "<thing>" [--depth 2] [--include-retracted]` → a diagram to paste into a PR (`--format dot` for Graphviz) |
 | Withdraw | `particulars retract <id> --reason "<why>" [--kind defect\|supersession\|provenance-failure] [--superseded-by <id>] --json` — claims, syntheses, merges, or promotions; append-only, never deletes (`claim retract` is a deprecated alias) |
@@ -209,6 +209,20 @@ On failure stderr carries `{"error": {"code", "message"}}`.
   each is true in a different context; `positions` — they disagree in a way no
   evidence settles. Two conflicting `held` claims still want a synthesis — a
   `positions` one. The label changes what the work is, not whether there is work.
+- A `positions` synthesis must say whether it concludes. `--concludes true`
+  when it reaches a judgement (and its `--unresolved` says what would change
+  it); `--concludes false` when the person keeps the tension and has chosen
+  nothing — a want and its opposite, both held. Never pick a side for them to
+  make the conflict go away: holding it is an answer, and `conflicts` stops
+  reporting it.
+- A held-open synthesis stays in `open` even after a later, unrelated
+  synthesis cites it. A `positions` synthesis with `--concludes true` that
+  cites an open one **settles** it, and the result names it under `settles`.
+  Before writing one over a synthesis recall marks `open: true`, check with the
+  person — or write `--concludes false` to carry the tension forward.
+- In recall, a `current` that is also `open: true` is **held open**: the latest
+  word on the thing, not a belief about it. Say so rather than reporting it as
+  what is believed.
 - A synthesis declares no `--evidential`: it is backed by argument from its
   inputs, which is what a synthesis is.
 - The `content` carries the **reasoning**, not just the verdict — a future reader (or you) inherits the chain, not only the conclusion.
