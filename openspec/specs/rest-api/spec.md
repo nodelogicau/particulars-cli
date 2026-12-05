@@ -8,18 +8,18 @@ With `serve --api --http <addr>`, the server SHALL serve the following `GET` vie
 
 | Route | Query parameters | Equals |
 |---|---|---|
-| `/api/v1/particulars/{ref}` | `author`, `scope`, `topic` (repeatable), `include_retracted`, `limit` | `recall <ref> … --json` |
+| `/api/v1/particulars/{ref}` | `author`, `scope`, `topic` (repeatable), `include_retracted`, `limit`, `entry_limit` | `recall <ref> … --json` |
 | `/api/v1/particulars/{ref}/conflicts` | none | `conflicts <ref> --json` |
 | `/api/v1/conflicts` | none | `conflicts --json` |
-| `/api/v1/recall` | `query`, `topic` (repeatable), `author`, `scope`, `include_retracted`, `limit` | `recall --query … --topic … --author … --json` |
+| `/api/v1/recall` | `query`, `topic` (repeatable), `author`, `scope`, `include_retracted`, `limit`, `entry_limit` | `recall --query … --topic … --author … --json` |
 | `/api/v1/resolve` | `ref` (required) | the `particular_resolve` result |
 | `/api/v1/objects/{id}/lineage` | `depth` | `lineage <id> --json` |
 | `/api/v1/unresolved` | `particular`, `scope`, `include_none` | `unresolved … --json` |
 | `/api/v1/open` | `particular`, `scope` | `open … --json` |
 | `/api/v1/topics` | `particular`, `scope`, `include_retracted` | `topics … --json` |
-| `/api/v1/status` | none | the `workspace_status` result |
+| `/api/v1/status` | `detail` | the `workspace_status` result with the same `detail` |
 
-`{ref}`, `ref`, `particular` and `author` SHALL accept an id, URI, label or alias, percent-encoded where needed, and resolve it as the CLI does. `/api/v1/recall` SHALL require at least one of `query`, `topic` or `author`, and SHALL combine them as `recall` combines its flags. A boolean parameter SHALL accept only `true` or `false`. An unknown query parameter, or a non-repeatable parameter given twice, SHALL be a usage error. No view SHALL write to the workspace.
+`{ref}`, `ref`, `particular` and `author` SHALL accept an id, URI, label or alias, percent-encoded where needed, and resolve it as the CLI does. `/api/v1/recall` SHALL require at least one of `query`, `topic` or `author`, and SHALL combine them as `recall` combines its flags. `entry_limit` SHALL be accepted and refused exactly as `recall --entry-limit` is, a refusal being a usage error. A boolean parameter SHALL accept only `true` or `false`. An unknown query parameter, or a non-repeatable parameter given twice, SHALL be a usage error. No view SHALL write to the workspace.
 
 #### Scenario: Recall over REST equals the CLI
 - **WHEN** `GET /api/v1/particulars/Project%20X` is requested
@@ -40,6 +40,18 @@ With `serve --api --http <addr>`, the server SHALL serve the following `GET` vie
 #### Scenario: Unknown parameter
 - **WHEN** `GET /api/v1/unresolved?includeNone=true` is requested
 - **THEN** the response is 400 with `error.code: "usage"`, and the message names `includeNone`
+
+#### Scenario: Capped recall over REST equals the CLI
+- **WHEN** `GET /api/v1/particulars/Project%20X?entry_limit=3` is requested
+- **THEN** the body parses to the same value as `particulars recall "Project X" --entry-limit 3 --json`
+
+#### Scenario: A non-positive cap is refused
+- **WHEN** `GET /api/v1/recall?query=timeout&entry_limit=0` is requested
+- **THEN** the response is 400 with `error.code: "usage"`
+
+#### Scenario: Status is compact unless detail is asked for
+- **WHEN** `GET /api/v1/status` and `GET /api/v1/status?detail=true` are requested
+- **THEN** the first body equals `workspace_status` without `detail`, and the second equals `workspace_status{detail: true}`
 
 ### Requirement: Views are deterministic and cacheable
 Two requests for the same view and parameters, against an unchanged workspace, SHALL return identical bodies. Every successful response SHALL carry a strong `ETag` derived from a hash of its body, and `Cache-Control: no-cache`. A request whose `If-None-Match` matches the current `ETag` SHALL get 304 with no body. `HEAD` SHALL return the headers `GET` would, with no body.
