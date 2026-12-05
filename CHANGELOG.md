@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.23.0 — find: a compact check before asserting
 
 - **`particulars find`, MCP `claim_find` and REST `/api/v1/find`: the check
   before asserting.** `find` returns only the claims and syntheses whose
