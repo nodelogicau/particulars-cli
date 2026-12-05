@@ -31,6 +31,10 @@ type FindOptions struct {
 	Scope            dkf.Scope
 	IncludeRetracted bool
 	Limit            int
+	// AllTerms keeps only the entries whose folded content contains every
+	// distinct query term. Ranking and excerpts are still computed over the
+	// whole match set, so the kept entries read exactly as find shows them.
+	AllTerms bool
 }
 
 // FoundEntry is a matching claim or synthesis, compact: enough to tell
@@ -164,6 +168,19 @@ func Find(g *store.Graph, text string, opts FindOptions) FindResult {
 			}
 		}
 	}
+	if opts.AllTerms {
+		kept := hits[:0]
+		for _, h := range hits {
+			all := true
+			for _, c := range h.contains {
+				all = all && c
+			}
+			if all {
+				kept = append(kept, h)
+			}
+		}
+		hits = kept
+	}
 	sort.Slice(hits, func(i, j int) bool {
 		a, b := hits[i], hits[j]
 		if a.whole != b.whole {
@@ -252,4 +269,22 @@ func excerptAround(content, folded, anchor string, fold func(string) string) str
 		out += "…"
 	}
 	return out
+}
+
+// Found is what assert --unless-found reports when it writes nothing: the
+// entries already recorded on the subject that contain every word.
+type Found struct {
+	Query   string       `json:"query"`
+	Entries []FoundEntry `json:"entries"`
+	Count   int          `json:"count"`
+	Omitted int          `json:"omitted"`
+}
+
+// FindRecorded returns the unretracted entries on subject's merge class,
+// of any author and scope, whose content contains every distinct word of
+// words — in find order, at most DefaultFindLimit. An empty Entries means
+// nothing is recorded and the claim may be written.
+func FindRecorded(g *store.Graph, subject, words string) Found {
+	r := Find(g, words, FindOptions{Subject: subject, AllTerms: true})
+	return Found{Query: r.Query, Entries: r.Entries, Count: r.Count, Omitted: r.Omitted}
 }

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Check and assert in one call: `claim assert --unless-found` and MCP
+  `claim_assert_new`.** Pass the claim's distinctive words.
+  - **When nothing is recorded:** the claim is written as usual, and the
+    result carries `asserted: true`.
+  - **When an unretracted entry on the same particular (or one merged with
+    it) already contains every word:** nothing is written, and the result is
+    `asserted: false` with the matching entries, compact and in `find` order.
+    The CLI exits 0, and over MCP it is not an error.
+  - **Why:** the skill's check-then-assert loop took two rounds per claim,
+    and each round through Claude Desktop's bridge costs seconds. The usual
+    case, nothing recorded, is now one.
+  - `claim_assert_new` is a particulars extension. `claim_assert` is
+    unchanged, and still writes despite a match.
+
 ## v0.24.0 — find: rarer words first, excerpt at the match
 
 - **`find` ranks the query's rarer words first, shows the match, and returns
