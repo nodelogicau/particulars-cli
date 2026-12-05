@@ -23,15 +23,17 @@ func (a *app) findCmd() *cobra.Command {
 its words, matched as recall --query matches (punctuation and spaces at the
 edges trimmed, case folded). Only matching entries are returned, each with
 its id, subject and label, the current/unsynthesised/open flags, topics,
-timestamp, and an excerpt of the first 200 characters of its content.
+timestamp, and a 200-character excerpt of its content: the opening, or the
+part around the match when it falls later.
 
 Use it before asserting, to check whether the workspace already holds what
 you are about to write: pass the claim's distinctive words, not a question.
 Use recall for what is believed about a thing.
 
-Entries come whole-query matches first, then by the number of query words
-they contain, then most recent first. --limit keeps the first N (default
-10) and omitted counts the rest. particulars lists the particulars whose
+Entries come whole-query matches first, then ranked by the query words they
+contain, each weighted by how rare it is among the matches (a word every
+match contains counts for nothing), then most recent first. --limit keeps
+the first N (default 5) and omitted counts the rest. particulars lists the particulars whose
 label or alias the query names exactly. A particulars extension, not part
 of the DKF tool set.`,
 		Args: cobra.ExactArgs(1),
@@ -82,7 +84,7 @@ of the DKF tool set.`,
 		}),
 	}
 	cmd.Flags().StringVar(&particular, "particular", "", "only entries about this particular's merge class (id, uri, label, or alias)")
-	cmd.Flags().IntVar(&limit, "limit", 0, "keep the first N matching entries (default 10)")
+	cmd.Flags().IntVar(&limit, "limit", 0, "keep the first N matching entries (default 5)")
 	cmd.Flags().StringVar(&scope, "scope", "", "only entries with this scope")
 	cmd.Flags().StringVar(&author, "author", "", "only entries asserted by or reported from this particular (id, uri, label, or alias)")
 	cmd.Flags().BoolVar(&includeRetracted, "include-retracted", false, "include retracted claims and syntheses")

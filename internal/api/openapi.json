@@ -636,7 +636,7 @@
             "name": "limit",
             "in": "query",
             "required": false,
-            "description": "Keep the first N matching entries (default 10)",
+            "description": "Keep the first N matching entries (default 5)",
             "schema": {
               "type": "integer",
               "minimum": 1

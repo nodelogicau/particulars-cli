@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- **`find` ranks the query's rarer words first, shows the match, and returns
+  5 by default.** The same entries match as before, and the output shape is
+  unchanged.
+  - **Order:** whole-query matches first, then each entry scores the sum of
+    `ln(N/df)` over the query words its content contains. `N` is the number of
+    matching entries and `df` is how many of them contain the word, so a word
+    that every match contains counts for nothing. Then newest, then id.
+  - **Excerpt:** anchored on the whole query, or on the rarest word the entry
+    contains. A match in the first 200 characters keeps the opening as before.
+    A later one gets a 200-character window that starts 60 characters before
+    it, with `…` on each side that was cut.
+  - **Default `limit`:** 5, down from 10.
+  - **Why:** on `particulars-personal`, `find "MCP tool latency payload size"`
+    matches 92 entries, nearly all of them through "mcp" and "tool". Before
+    this change neither latency claim was in the top 10; now they rank 1 and
+    3. For `find latency`, neither excerpt contained the word before; now
+    both do.
+
 ## v0.23.0 — find: a compact check before asserting
 
 - **`particulars find`, MCP `claim_find` and REST `/api/v1/find`: the check
