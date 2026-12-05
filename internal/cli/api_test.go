@@ -128,6 +128,8 @@ func TestAPIViewsEqualCLI(t *testing.T) {
 		{"/api/v1/open", []string{"open"}},
 		{"/api/v1/open?particular=Project%20X&scope=personal", []string{"open", "Project X", "--scope", "personal"}},
 		{"/api/v1/topics?particular=Project%20X", []string{"topics", "Project X"}},
+		{"/api/v1/particulars/Project%20Y?entry_limit=2", []string{"recall", "Project Y", "--entry-limit", "2"}},
+		{"/api/v1/recall?query=Postgres&entry_limit=1", []string{"recall", "--query", "Postgres", "--entry-limit", "1"}},
 	} {
 		r := apiGet(t, ts, c.path)
 		if r.status != http.StatusOK {
@@ -151,8 +153,14 @@ func TestAPIViewsEqualCLI(t *testing.T) {
 	if r := apiGet(t, ts, "/api/v1/resolve?ref=Nobody"); r.status != 200 || r.js["particular"] != nil {
 		t.Errorf("resolve with no match: %d %s", r.status, r.body)
 	}
-	if r := apiGet(t, ts, "/api/v1/status"); r.status != 200 || r.js["root"] == nil || r.js["conflicts"] == nil {
-		t.Errorf("status: %d %s", r.status, r.body)
+	if r := apiGet(t, ts, "/api/v1/status"); r.status != 200 || r.js["root"] == nil || r.js["conflicts"].(map[string]any)["particulars"] != float64(1) {
+		t.Errorf("compact status: %d %s", r.status, r.body)
+	}
+	conflicts := run(t, "", "conflicts", "--json")
+	if r := apiGet(t, ts, "/api/v1/status?detail=true"); r.status != 200 {
+		t.Errorf("detail status: %d %s", r.status, r.body)
+	} else {
+		sameJSON(t, "status detail conflicts", map[string]any{"c": r.js["conflicts"]}, map[string]any{"c": conflicts.js["reports"]})
 	}
 }
 
@@ -172,6 +180,11 @@ func TestAPIErrors(t *testing.T) {
 		{"GET", "/api/v1/open?scope=galactic", 400, "usage"},
 		{"GET", "/api/v1/unresolved?include_none=yes", 400, "usage"},
 		{"GET", "/api/v1/particulars/Project%20X?limit=-1", 400, "usage"},
+		{"GET", "/api/v1/particulars/Project%20X?entry_limit=0", 400, "usage"},
+		{"GET", "/api/v1/status?detail=yes", 400, "usage"},
+		{"GET", "/api/v1/recall?query=Postgres&entry_limit=-1", 400, "usage"},
+		{"GET", "/api/v1/recall?topic=db&entry_limit=5", 400, "usage"},
+		{"GET", "/api/v1/particulars/Project%20X?limit=2&entry_limit=2", 400, "usage"},
 		{"GET", "/api/v1/resolve", 400, "usage"},
 		{"GET", "/api/v1/objects/nonsense/lineage", 400, "usage"},
 		{"GET", "/api/v1/nothing", 404, "not_found"},

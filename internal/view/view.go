@@ -93,6 +93,9 @@ type RecallParams struct {
 	Topics           []string
 	IncludeRetracted bool
 	Limit            int
+	// EntryLimit caps the entries each particular returns (DKF
+	// recall-entry-limit); nil means no cap.
+	EntryLimit *int
 }
 
 // Check refuses a malformed recall before any workspace is read.
@@ -103,8 +106,45 @@ func (in RecallParams) Check() error {
 	if in.Particular == "" && in.Query == "" && len(in.Topics) == 0 && in.Author == "" {
 		return apperr.Usage("pass particular_id, query, topics, author, or a combination")
 	}
+	if err := CheckEntryLimit(in.EntryLimit, in.Particular != "", in.Query != "", in.Limit); err != nil {
+		return err
+	}
 	_, err := Scope(in.Scope)
 	return err
+}
+
+// CheckEntryLimit refuses an entry cap that is not a positive integer, one
+// on a recall that is neither by particular nor by query (whose result is
+// not grouped by particular), and one beside a by-particular limit, which
+// would compose with it ambiguously. nil is no cap and always passes.
+func CheckEntryLimit(n *int, byParticular, byQuery bool, limit int) error {
+	if n == nil {
+		return nil
+	}
+	if *n < 1 {
+		return apperr.Usage("entry_limit must be a positive integer, got %d", *n)
+	}
+	if !byParticular && !byQuery {
+		return apperr.Usage("entry_limit needs particular_id or query: it caps the entries each particular returns")
+	}
+	if byParticular && limit > 0 {
+		return apperr.Usage("pass entry_limit or limit with particular_id, not both; entry_limit keeps current and unsynthesised entries first")
+	}
+	return nil
+}
+
+// CapRecall applies an entry cap to recall by particular: out gets the kept
+// entries, their count and open set, and omitted. Nil n leaves out as is.
+func CapRecall(out map[string]any, entries []query.Entry, n *int) []query.Entry {
+	if n == nil {
+		return entries
+	}
+	kept, omitted := query.CapEntries(entries, *n, false)
+	out["entries"], out["count"], out["omitted"] = kept, len(kept), omitted
+	if _, ok := out["open"]; ok {
+		out["open"] = query.OpenEntries(kept)
+	}
+	return kept
 }
 
 // Recall is knowledge_recall / `recall --json`.
@@ -114,6 +154,9 @@ func Recall(g *store.Graph, in RecallParams) (Result, error) {
 	}
 	sc, _ := Scope(in.Scope)
 	opts := query.RecallOptions{Topics: in.Topics, IncludeRetracted: in.IncludeRetracted, Limit: in.Limit, Scope: sc}
+	if in.EntryLimit != nil {
+		opts.EntryLimit = *in.EntryLimit
+	}
 	out := map[string]any{}
 	if in.Particular != "" {
 		p, err := ResolveOne(g, in.Particular)
@@ -149,6 +192,7 @@ func Recall(g *store.Graph, in RecallParams) (Result, error) {
 	if opts.Subject != "" {
 		out["open"] = query.OpenEntries(entries)
 	}
+	entries = CapRecall(out, entries, in.EntryLimit)
 	cur := ""
 	for _, e := range entries {
 		if e.Current {
@@ -158,7 +202,11 @@ func Recall(g *store.Graph, in RecallParams) (Result, error) {
 	if cur != "" && query.HeldOpenCurrent(entries) == cur {
 		cur += " (held open)"
 	}
-	return Result{fmt.Sprintf("%d entries; current: %s", len(entries), orNone(cur)), out}, nil
+	summary := fmt.Sprintf("%d entries; current: %s", len(entries), orNone(cur))
+	if o, ok := out["omitted"]; ok {
+		summary += fmt.Sprintf("; %d omitted by entry_limit", o)
+	}
+	return Result{summary, out}, nil
 }
 
 // ConflictParams selects a conflicts analysis: one particular's class, a
@@ -281,9 +329,43 @@ func Topics(g *store.Graph, in TopicsParams) (Result, error) {
 	return Result{fmt.Sprintf("%d topics", len(topics)), map[string]any{"topics": topics, "count": len(topics)}}, nil
 }
 
+// StatusTop is how many conflict reports a compact status lists.
+const StatusTop = 10
+
+// StatusConflict is one conflict report in a compact status: its lists
+// counted, not enumerated.
+type StatusConflict struct {
+	Particular    string `json:"particular"`
+	Label         string `json:"label"`
+	Current       string `json:"current,omitempty"`
+	Unsynthesised int    `json:"unsynthesised"`
+	Stale         int    `json:"stale"`
+	Open          int    `json:"open"`
+	Priority      int    `json:"priority"`
+}
+
+// compactConflicts summarises the reports: totals, the first StatusTop in
+// priority order with counts, and how many more there are.
+func compactConflicts(reports []query.Report) map[string]any {
+	unsyn, stale := 0, 0
+	top := []StatusConflict{}
+	for i, r := range reports {
+		unsyn += len(r.Unsynthesised)
+		stale += len(r.Stale)
+		if i < StatusTop {
+			top = append(top, StatusConflict{Particular: r.Particular, Label: r.Label, Current: r.Current,
+				Unsynthesised: len(r.Unsynthesised), Stale: len(r.Stale), Open: len(r.Open), Priority: r.Priority})
+		}
+	}
+	return map[string]any{"particulars": len(reports), "unsynthesised": unsyn, "stale": stale,
+		"top": top, "omitted": len(reports) - len(top)}
+}
+
 // Status is workspace_status. It loads the workspace itself, tolerating
-// unreadable files, which it counts.
-func Status(ctx context.Context, ws *store.Workspace) (Result, error) {
+// unreadable files, which it counts. Without detail, conflicts is a summary
+// and git.uncommitted a count, so the result stays small however much is
+// open; with detail, both are given in full.
+func Status(ctx context.Context, ws *store.Workspace, detail bool) (Result, error) {
 	g, err := ws.Load()
 	if err != nil {
 		return Result{}, err
@@ -310,14 +392,22 @@ func Status(ctx context.Context, ws *store.Workspace) (Result, error) {
 	}
 	out := map[string]any{
 		"root": ws.Root, "id": ws.Config.Workspace.ID, "base_uri": ws.Config.Workspace.BaseURI,
-		"counts":    map[string]int{"particulars": len(g.Particulars), "claims": claims, "syntheses": syntheses, "merges": len(g.Merges)},
-		"validate":  map[string]any{"errors": errs, "warnings": warns, "unreadable": len(g.Problems)},
-		"conflicts": query.Conflicts(g, ""),
+		"counts":   map[string]int{"particulars": len(g.Particulars), "claims": claims, "syntheses": syntheses, "merges": len(g.Merges)},
+		"validate": map[string]any{"errors": errs, "warnings": warns, "unreadable": len(g.Problems)},
+	}
+	if reports := query.Conflicts(g, ""); detail {
+		out["conflicts"] = reports
+	} else {
+		out["conflicts"] = compactConflicts(reports)
 	}
 	summary := fmt.Sprintf("%s: %d particulars, %d claims, %d syntheses, %d merges; validate %d errors/%d warnings", ws.Root, len(g.Particulars), claims, syntheses, len(g.Merges), errs, warns)
 	if gs := gitStatus(ctx, ws.Root); gs != nil {
+		n := len(gs["uncommitted"].([]string))
+		if !detail {
+			gs["uncommitted"] = n
+		}
 		out["git"] = gs
-		summary += fmt.Sprintf("; %d uncommitted file(s)", len(gs["uncommitted"].([]string)))
+		summary += fmt.Sprintf("; %d uncommitted file(s)", n)
 	}
 	return Result{summary, out}, nil
 }

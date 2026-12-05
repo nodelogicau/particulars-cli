@@ -38,6 +38,9 @@ type QueryParticular struct {
 	Resolution Resolution `json:"resolution"`
 	Class      []string   `json:"class,omitempty"`
 	Entries    []Entry    `json:"entries"`
+	// Omitted is how many entries the entry cap removed; set (0 included)
+	// only when the recall carried an entry cap.
+	Omitted *int `json:"omitted,omitempty"`
 }
 
 // QueryResult is the response of recall by query.
@@ -224,7 +227,7 @@ func RecallQuery(g *store.Graph, text string, opts RecallOptions) (QueryResult, 
 	var all []ranked
 	for _, c := range resolveQuery(g, q, fold) {
 		o := opts
-		o.Subject, o.Limit = c.root, 0
+		o.Subject, o.Limit, o.EntryLimit = c.root, 0, 0
 		entries := Recall(g, o)
 		if len(entries) == 0 {
 			continue
@@ -288,6 +291,12 @@ func RecallQuery(g *store.Graph, text string, opts RecallOptions) (QueryResult, 
 		all = all[:limit]
 	}
 	for _, r := range all {
+		// The cap applies after ranking and limit, so it never changes
+		// which particulars are returned or their order.
+		if opts.EntryLimit > 0 {
+			kept, omitted := CapEntries(r.Entries, opts.EntryLimit, true)
+			r.Entries, r.Omitted = kept, &omitted
+		}
 		res.Particulars = append(res.Particulars, r.QueryParticular)
 	}
 	res.Count = len(res.Particulars)

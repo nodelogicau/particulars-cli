@@ -25,16 +25,16 @@ in a path segment as `%2F`.
 
 | Route | Query parameters | Same value as |
 |---|---|---|
-| `/api/v1/particulars/{ref}` | `author`, `scope`, `topic`…, `include_retracted`, `limit` | `recall <ref> --json` |
+| `/api/v1/particulars/{ref}` | `author`, `scope`, `topic`…, `include_retracted`, `limit`, `entry_limit` | `recall <ref> --json` |
 | `/api/v1/particulars/{ref}/conflicts` | — | `conflicts <ref> --json` |
 | `/api/v1/conflicts` | — | `conflicts --json` |
-| `/api/v1/recall` | `query`, `topic`…, `author`, `scope`, `include_retracted`, `limit` (at least one of `query`, `topic`, `author`) | `recall --query … --json` |
+| `/api/v1/recall` | `query`, `topic`…, `author`, `scope`, `include_retracted`, `limit`, `entry_limit` (at least one of `query`, `topic`, `author`) | `recall --query … --json` |
 | `/api/v1/resolve` | `ref` (required) | `particular_resolve`: `{"particular": null}` when nothing matches |
 | `/api/v1/objects/{id}/lineage` | `depth` | `lineage <id> --json` |
 | `/api/v1/unresolved` | `particular`, `scope`, `include_none` | `unresolved --json` |
 | `/api/v1/open` | `particular`, `scope` | `open --json` |
 | `/api/v1/topics` | `particular`, `scope`, `include_retracted` | `topics --json` |
-| `/api/v1/status` | — | `workspace_status` |
+| `/api/v1/status` | `detail` | `workspace_status`: compact unless `detail=true` |
 | `/api/v1/openapi.json` | — | the OpenAPI 3.1 document for all of the above |
 
 `topic` may repeat, and every listed topic must match. Booleans are `true` or `false`.

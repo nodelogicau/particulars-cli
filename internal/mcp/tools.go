@@ -38,7 +38,7 @@ func (s *Server) registerTools() {
 		Description: "Record a synthesis you have already reasoned: inputs with roles (thesis = the belief challenged, antithesis = the challenger; weight primary|qualifying), content carrying the reasoning, and the mandatory unresolved — state what remains open, or exactly 'None identified'. A synthesis is itself a claim and becomes the current belief for its particular."},
 		s.synthesisCreate)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "knowledge_recall", Annotations: readOnly,
-		Description: "Retrieve claims and syntheses about a particular (by id, URI, label, or alias) and/or carrying every given topic, in lineage order (inputs before the syntheses citing them). Marks the current synthesis and each unsynthesised entry. Operates across merged particulars. With query (free text) instead of particular_id, resolves every particular whose label, alias, or content matches the query or any of its words, and returns each one's recall grouped by particular with its resolution (label, alias, lexical), exact names first and matching entries marked."},
+		Description: "Retrieve claims and syntheses about a particular (by id, URI, label, or alias) and/or carrying every given topic, in lineage order (inputs before the syntheses citing them). Marks the current synthesis and each unsynthesised entry. Operates across merged particulars. With query (free text) instead of particular_id, resolves every particular whose label, alias, or content matches the query or any of its words, and returns each one's recall grouped by particular with its resolution (label, alias, lexical), exact names first and matching entries marked. Pass entry_limit (5 is a good default) to get the current belief and what disputes it without the whole history: it keeps current, then unsynthesised, then matched entries, most recent first, and omitted counts the rest; recall again without it, or use lineage_trace, when you need the history."},
 		s.knowledgeRecall)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "conflict_detect", Annotations: readOnly,
 		Description: "Structural conflict sets for a particular (or a given set of claim ids): current synthesis, unsynthesised assertions not reconciled into it, stale syntheses citing a retracted input, and a priority. The tool does not judge contradiction — you do."},
@@ -59,7 +59,7 @@ func (s *Server) registerTools() {
 		Description: "(particulars extension, not part of the DKF tool set) The tensions held open, longest held first: every positions synthesis with concludes: false in the lineage of its particular's current synthesis that no concluding synthesis has settled. Each entry names its inputs (the positions held), its unresolved text, and whether it is the particular's current synthesis. Use it to revisit held tensions; settling one is a judgement for the person, not a default."},
 		s.openList)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "workspace_status", Annotations: readOnly,
-		Description: "(particulars extension, not part of the DKF tool set) The bound workspace: root, id, base-uri, object counts, validate summary, open conflicts, and — when inside a git checkout — workspace files not yet committed. Read-only; never runs a git command that writes."},
+		Description: "(particulars extension, not part of the DKF tool set) The bound workspace: root, id, base-uri, object counts, validate summary, open conflicts, and — when inside a git checkout — workspace files not yet committed. Compact by default: conflicts as totals plus the 10 highest-priority particulars with counts (omitted counts the rest), uncommitted as a count. Pass detail: true for every conflict report's ids and the uncommitted paths; prefer conflict_detect on one particular. Read-only; never runs a git command that writes."},
 		s.workspaceStatus)
 }
 
@@ -648,11 +648,12 @@ type recallIn struct {
 	IncludeRetracted bool     `json:"include_retracted,omitempty"`
 	Limit            int      `json:"limit,omitempty" jsonschema:"keep the most recent N in lineage order; with query, the first N particulars (default 10)"`
 	Author           string   `json:"author,omitempty" jsonschema:"objects asserted by or reported from this particular (id, URI, label, or alias), each labelled with its relations"`
+	EntryLimit       *int     `json:"entry_limit,omitempty" jsonschema:"cap the entries each particular returns (positive integer; with particular_id or query): keeps current, then unsynthesised, then matched, most recent first, and reports omitted. 5 is a good default; omit for the full history"`
 }
 
 func (s *Server) knowledgeRecall(ctx context.Context, req *sdk.CallToolRequest, in recallIn) (*sdk.CallToolResult, any, error) {
 	params := view.RecallParams{Particular: in.ParticularID, Query: in.Query, Author: in.Author, Scope: in.Scope,
-		Topics: in.Topics, IncludeRetracted: in.IncludeRetracted, Limit: in.Limit}
+		Topics: in.Topics, IncludeRetracted: in.IncludeRetracted, Limit: in.Limit, EntryLimit: in.EntryLimit}
 	if err := params.Check(); err != nil {
 		return errResult(err), nil, nil
 	}
