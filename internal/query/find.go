@@ -1,6 +1,7 @@
 package query
 
 import (
+	"math"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -12,11 +13,15 @@ import (
 // DefaultFindLimit is the number of entries find keeps when no limit is
 // given. find is a particulars extension, so unlike knowledge_recall's
 // entry_limit it may have a default.
-const DefaultFindLimit = 10
+const DefaultFindLimit = 5
 
 // ExcerptLength is the number of code points of content a found entry
 // carries before it is cut with an ellipsis.
 const ExcerptLength = 200
+
+// ExcerptLead is how many code points of context an excerpt shows before a
+// match that falls beyond the leading excerpt.
+const ExcerptLead = 60
 
 // FindOptions filters a find. Subject restricts it to one merge class;
 // Limit <= 0 means DefaultFindLimit.
@@ -61,7 +66,8 @@ type FindResult struct {
 	Omitted     int               `json:"omitted"`
 }
 
-// Excerpt is content up to ExcerptLength code points, cut with "…" beyond.
+// Excerpt is the leading excerpt: content up to ExcerptLength code points,
+// cut with "…" beyond.
 func Excerpt(content string) string {
 	if utf8.RuneCountInString(content) <= ExcerptLength {
 		return content
@@ -121,8 +127,10 @@ func Find(g *store.Graph, text string, opts FindOptions) FindResult {
 
 	type hit struct {
 		Entry
-		whole bool
-		terms int
+		folded   string
+		whole    bool
+		contains []bool // per q.terms
+		score    float64
 	}
 	var hits []hit
 	for _, root := range roots {
@@ -131,13 +139,29 @@ func Find(g *store.Graph, text string, opts FindOptions) FindResult {
 			if !q.matches(ft) {
 				continue
 			}
-			h := hit{Entry: e, whole: strings.Contains(ft, q.whole)}
-			for _, t := range q.terms {
-				if strings.Contains(ft, t) {
-					h.terms++
-				}
+			h := hit{Entry: e, folded: ft, whole: strings.Contains(ft, q.whole), contains: make([]bool, len(q.terms))}
+			for i, t := range q.terms {
+				h.contains[i] = strings.Contains(ft, t)
 			}
 			hits = append(hits, h)
+		}
+	}
+	// df counts, per term, the matching entries that contain it; a term's
+	// weight ln(N/df) is 0 when every match contains it.
+	df := make([]int, len(q.terms))
+	for _, h := range hits {
+		for i, c := range h.contains {
+			if c {
+				df[i]++
+			}
+		}
+	}
+	n := float64(len(hits))
+	for k := range hits {
+		for i, c := range hits[k].contains {
+			if c {
+				hits[k].score += math.Log(n / float64(df[i]))
+			}
 		}
 	}
 	sort.Slice(hits, func(i, j int) bool {
@@ -145,8 +169,8 @@ func Find(g *store.Graph, text string, opts FindOptions) FindResult {
 		if a.whole != b.whole {
 			return a.whole
 		}
-		if a.terms != b.terms {
-			return a.terms > b.terms
+		if a.score != b.score {
+			return a.score > b.score
 		}
 		if !a.at.Equal(b.at) {
 			return a.at.After(b.at)
@@ -160,7 +184,7 @@ func Find(g *store.Graph, text string, opts FindOptions) FindResult {
 	for _, h := range hits {
 		f := FoundEntry{
 			ID: h.ID, Type: h.Type, Subject: h.Subject, Current: h.Current, Unsynthesised: h.Unsynthesised,
-			Open: h.Open, Topics: h.Topics, Timestamp: h.Timestamp, Excerpt: Excerpt(h.Content), Relations: h.Relations,
+			Open: h.Open, Topics: h.Topics, Timestamp: h.Timestamp, Excerpt: excerptAround(h.Content, h.folded, anchorOf(q, h.whole, h.contains, df), fold), Relations: h.Relations,
 		}
 		if p := g.Particular(h.Subject); p != nil {
 			f.Label = p.Label
@@ -169,4 +193,63 @@ func Find(g *store.Graph, text string, opts FindOptions) FindResult {
 	}
 	res.Count = len(res.Entries)
 	return res
+}
+
+// anchorOf is the folded text an excerpt is anchored on: the whole query
+// when the entry contains it, otherwise its rarest contained term (lowest
+// df, ties to the earlier term in the query).
+func anchorOf(q parsedQuery, whole bool, contains []bool, df []int) string {
+	if whole {
+		return q.whole
+	}
+	best := -1
+	for i, c := range contains {
+		if c && (best < 0 || df[i] < df[best]) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return ""
+	}
+	return q.terms[best]
+}
+
+// excerptAround is the excerpt anchored on the first occurrence of anchor
+// in the folded content: the leading excerpt when the occurrence ends within
+// it, otherwise ExcerptLength code points starting ExcerptLead before the
+// occurrence, with "…" on each side that was cut. Positions are original
+// code points: the content is folded rune by rune so each folded byte maps
+// back to the rune it came from. Should that fold ever differ from the
+// whole-string fold matching used, the leading excerpt is returned.
+func excerptAround(content, folded, anchor string, fold func(string) string) string {
+	runes := []rune(content)
+	if len(runes) <= ExcerptLength || anchor == "" {
+		return Excerpt(content)
+	}
+	var b strings.Builder
+	var owner []int
+	for i, r := range runes {
+		f := fold(string(r))
+		b.WriteString(f)
+		for range len(f) {
+			owner = append(owner, i)
+		}
+	}
+	if b.String() != folded {
+		return Excerpt(content)
+	}
+	at := strings.Index(folded, anchor)
+	if at < 0 {
+		return Excerpt(content)
+	}
+	first, last := owner[at], owner[at+len(anchor)-1]
+	if last < ExcerptLength {
+		return Excerpt(content)
+	}
+	start := max(0, min(first-ExcerptLead, len(runes)-ExcerptLength))
+	out := "…" + string(runes[start:start+ExcerptLength])
+	if start+ExcerptLength < len(runes) {
+		out += "…"
+	}
+	return out
 }

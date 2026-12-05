@@ -140,7 +140,7 @@ func TestFindLimit(t *testing.T) {
 	for i := 0; i < 14; i++ {
 		f.claimAt(p.ID, "latency", day(i), dkf.ScopePersonal)
 	}
-	if r := Find(f.graph(), "latency", FindOptions{}); r.Count != 10 || r.Omitted != 4 {
+	if r := Find(f.graph(), "latency", FindOptions{}); r.Count != 5 || r.Omitted != 9 {
 		t.Fatalf("default limit: count %d omitted %d", r.Count, r.Omitted)
 	}
 	if r := Find(f.graph(), "latency", FindOptions{Limit: 20}); r.Count != 14 || r.Omitted != 0 {
@@ -170,5 +170,74 @@ func TestFindNoMatch(t *testing.T) {
 	r := Find(f.graph(), "zyzzyva", FindOptions{})
 	if r.Entries == nil || r.Particulars == nil || r.Count != 0 || r.Omitted != 0 {
 		t.Fatalf("want empty arrays: %+v", r)
+	}
+}
+
+func TestFindRareWordFirst(t *testing.T) {
+	f := newFixture(t)
+	p := f.particular("P")
+	for i := 0; i < 18; i++ {
+		f.claimAt(p.ID, "mcp tool registered", day(10+i), dkf.ScopePersonal)
+	}
+	l1 := f.claimAt(p.ID, "p95 latency is 2s", day(0), dkf.ScopePersonal)
+	l2 := f.claimAt(p.ID, "latency budget", day(1), dkf.ScopePersonal)
+	r := Find(f.graph(), "mcp tool latency", FindOptions{})
+	if r.Count != 5 || r.Omitted != 15 || r.Entries[0].ID != l2.ID || r.Entries[1].ID != l1.ID {
+		t.Fatalf("want the two latency claims first, newest first; got %s", foundIDs(r))
+	}
+}
+
+func TestFindUbiquitousWordWeighsNothing(t *testing.T) {
+	f := newFixture(t)
+	p := f.particular("P")
+	old := f.claimAt(p.ID, "tool payload", day(0), dkf.ScopePersonal)
+	var rest []string
+	for i := 1; i <= 5; i++ {
+		rest = append([]string{f.claimAt(p.ID, "tool", day(i), dkf.ScopePersonal).ID}, rest...)
+	}
+	got := foundIDs(Find(f.graph(), "tool payload", FindOptions{Limit: 10}))
+	// "tool payload" is the whole query, so old leads anyway; check with
+	// the terms reversed, which no entry contains whole.
+	if got != idsOf(append([]string{old.ID}, rest...)...) {
+		t.Fatalf("whole query: %s", got)
+	}
+	got = foundIDs(Find(f.graph(), "payload tool", FindOptions{Limit: 10}))
+	if got != idsOf(append([]string{old.ID}, rest...)...) {
+		t.Fatalf("want the payload entry first, then the rest newest first: %s", got)
+	}
+}
+
+func TestFindExcerptAnchored(t *testing.T) {
+	pad := func(n int) string { return strings.Repeat("x", n) }
+	cases := []struct {
+		name, content, query, want string
+	}{
+		{"early", "latency" + pad(893), "latency", "latency" + pad(193) + "…"},
+		{"late", pad(400) + "latency" + pad(193), "latency", "…" + pad(60) + "latency" + pad(133) + "…"},
+		{"near end", pad(280) + "latency" + pad(13), "latency", "…" + pad(180) + "latency" + pad(13)},
+		{"short", pad(70) + "latency", "latency", pad(70) + "latency"},
+		{"folding", "Straße" + pad(294) + "latency" + pad(300), "latency", "…" + pad(60) + "latency" + pad(133) + "…"},
+	}
+	for _, c := range cases {
+		f := newFixture(t)
+		p := f.particular("P")
+		f.claim(p.ID, c.content)
+		r := Find(f.graph(), c.query, FindOptions{})
+		if r.Count != 1 || r.Entries[0].Excerpt != c.want {
+			t.Errorf("%s: got %q", c.name, r.Entries[0].Excerpt)
+		}
+	}
+}
+
+func TestFindExcerptRarestTerm(t *testing.T) {
+	f := newFixture(t)
+	p := f.particular("P")
+	for i := 0; i < 3; i++ {
+		f.claim(p.ID, "mcp only")
+	}
+	c := f.claim(p.ID, "mcp "+strings.Repeat("y", 346)+"latency"+strings.Repeat("y", 143))
+	r := Find(f.graph(), "mcp latency", FindOptions{})
+	if r.Entries[0].ID != c.ID || !strings.Contains(r.Entries[0].Excerpt, "latency") || !strings.HasPrefix(r.Entries[0].Excerpt, "…") {
+		t.Fatalf("want a window around latency: %+v", r.Entries[0])
 	}
 }

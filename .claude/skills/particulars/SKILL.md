@@ -5,10 +5,10 @@ license: MIT
 compatibility: Requires the `particulars` binary on PATH and a DKF workspace (a directory containing dkf.yaml). Shell access required.
 metadata:
   author: nodelogicau
-  version: "0.22.0"
+  version: "0.23.0"
   format: dkf/0.1
 ---
-<!-- installed by particulars 0.22.0; regenerate with: particulars skill install -->
+<!-- installed by particulars 0.23.0; regenerate with: particulars skill install -->
 
 You are the author of a knowledge base that humans review through git pull
 requests. `particulars` stores what you learn as YAML files; you do the
@@ -68,9 +68,10 @@ cut the current synthesis.
 believed about X?" and returns the belief and what disputes it. `find` answers
 "have I already written this?" and returns only the claims and syntheses whose
 content matches, each as an id, its particular, its flags and a 200-character
-excerpt. Pass `find` the distinctive words of the claim you are about to
-write, not a question: every word counts, so "how", "the" and "is" match
-nearly everything. When an excerpt looks related, read the whole entry
+excerpt around the match. Pass `find` the distinctive words of the claim you
+are about to write, not a question. Words most matches share count for
+little in the ranking, but each word still widens what matches, and a rare
+word you did not mean can still rank an unrelated entry. When an excerpt looks related, read the whole entry
 (`recall` its particular, or `lineage <id>`) before deciding whether to
 extend, reconcile or skip.
 
@@ -119,7 +120,7 @@ modifier inside double quotes too, so `"$id:thesis"` silently becomes
 | Reconcile | `particulars synthesis create --subject "<thing>" --input <id>:thesis --input <id>:antithesis [--input <id>:thesis:qualifying] [--method positions --concludes true\|false] --unresolved "<what remains open>" --content "<resolution with reasoning>" --json` → `{synthesis, settles}` |
 | What is believed | `particulars recall "<thing>" --entry-limit 5 [--topic <t>]... [--scope <s>] --json` → `{entries: [...], open, omitted}`, oldest first, `current: true` on the live synthesis, `open: true` on a tension held open |
 | Search by words | `particulars recall --query "<words or question>" --entry-limit 5 [--limit <n>] --json` → `{particulars: [{particular, resolution, entries, omitted}], omitted}`; use when you don't know the thing's name — it matches labels, aliases, and content (any word), exact names first, matching entries `matched: true`, 10 particulars unless `--limit`. Prefer `recall "<thing>"` when you know the name |
-| Already recorded? | `particulars find "<distinctive words>" [--particular "<thing>"] [--limit <n>] --json` → `{particulars, entries: [{id, subject, label, current, unsynthesised, open, topics, timestamp, excerpt}], omitted}`; only entries whose content matches, whole-query matches first, 10 unless `--limit`; `particulars` lists things the query names exactly. Run it before `claim assert` |
+| Already recorded? | `particulars find "<distinctive words>" [--particular "<thing>"] [--limit <n>] --json` → `{particulars, entries: [{id, subject, label, current, unsynthesised, open, topics, timestamp, excerpt}], omitted}`; only entries whose content matches, whole-query matches first, then those with the query's rarer words, 5 unless `--limit`; `excerpt` shows the part that matched; `particulars` lists things the query names exactly. Run it before `claim assert` |
 | Who said what | `particulars recall --author <who> --json` — everything that particular asserted (`relations: [asserted]`) or is reported for (`[reported]`); combinable with a subject |
 | Across things | `particulars recall --topic <t> --json` |
 | What the workspace already uses | `particulars register --json` → `{particulars: [...], topics: [...]}`; read once before choosing a subject or a tag |
