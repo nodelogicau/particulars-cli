@@ -1,7 +1,7 @@
 # Claim Find
 
 ## Purpose
-Checking before asserting whether the workspace already holds a claim: the claims and syntheses whose content matches a query, exactly as recall by query marks them matched, returned compactly (id, particular, flags, topics, a 200-code-point excerpt), ranked by their own match with a default limit of 10 and an `omitted` count, alongside the particulars the query names exactly, served alike by `particulars find`, the MCP tool `claim_find` and `GET /api/v1/find`. A particulars extension.
+Checking before asserting whether the workspace already holds a claim: the claims and syntheses whose content matches a query, exactly as recall by query marks them matched, returned compactly (id, particular, flags, topics, a 200-code-point excerpt), ranked whole-query matches first and then by the rarity of the words matched, with the excerpt centred on the match and a default limit of 5 and an `omitted` count, alongside the particulars the query names exactly, served alike by `particulars find`, the MCP tool `claim_find` and `GET /api/v1/find`. A particulars extension.
 ## Requirements
 ### Requirement: Find matching claims and syntheses
 `particulars find <query>` SHALL return the claims and syntheses whose `content` matches the query under the lexical baseline of *Recall by query* in `knowledge-query`: the query and its content are case-folded in the same way, and an entry matches when its content contains the whole query or any of its terms. It SHALL return exactly the entries that `recall --query <query>`, with the same `author`, `scope` and `include_retracted` and no limits, marks `matched: true`, before `--limit` applies.
