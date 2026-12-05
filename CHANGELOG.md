@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.24.0 — find: rarer words first, excerpt at the match
 
 - **`find` ranks the query's rarer words first, shows the match, and returns
   5 by default.** The same entries match as before, and the output shape is
