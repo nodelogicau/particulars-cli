@@ -2,10 +2,16 @@
 
 ## Purpose
 
-The stdio Model Context Protocol front-end: one server bound to one workspace, the DKF specification's tool surface plus two labelled extensions, results identical to the CLI's `--json`, error mapping, provenance defaulted from the client handshake, instructions and prompt delivery, and write serialisation.
+The Model Context Protocol front-end, over stdio or Streamable HTTP: one server bound to one workspace, the DKF specification's tool surface plus labelled extensions (`topics_list`, `workspace_status`, `unresolved_list`, `open_list`), results identical to the CLI's `--json`, error mapping, provenance defaulted from the client handshake, instructions and prompt delivery, and write serialisation.
 ## Requirements
 ### Requirement: MCP server bound to one workspace
-`particulars serve --mcp [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]` SHALL run a Model Context Protocol server bound at startup to exactly one workspace, resolved as every verb resolves it: the flag, then `DKF_WORKSPACE`, then `dkf.yaml`/`.dkf` discovery from the working directory. Without `--http` the server SHALL speak stdio, and SHALL write nothing to stdout except JSON-RPC. With `--http` it SHALL speak Streamable HTTP as *HTTP transport* requires, and SHALL write nothing to stdout. Without a workspace it SHALL exit with code 5 and a message on stderr, before speaking either transport. `serve` without `--mcp` SHALL be a usage error, and so SHALL `--http-token-file` without `--http`.
+`particulars serve [--mcp] [--api] [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]` SHALL run a server bound at startup to exactly one workspace, resolved as every verb resolves it: the flag, then `DKF_WORKSPACE`, then `dkf.yaml`/`.dkf` discovery from the working directory. With `--mcp` it SHALL speak the Model Context Protocol. With `--api` it SHALL serve the REST views that `rest-api` defines. Without `--http`, the server SHALL speak MCP over stdio, and SHALL write nothing to stdout except JSON-RPC. With `--http` it SHALL serve whichever of MCP and the REST views were requested on the one listener, as *HTTP transport* requires, and SHALL write nothing to stdout. Without a workspace it SHALL exit with code 5 and a message on stderr, before speaking any transport.
+
+The following SHALL be usage errors:
+
+- `serve` with neither `--mcp` nor `--api`;
+- `--api` without `--http`;
+- `--http-token-file` without `--http`.
 
 #### Scenario: Started in a project
 - **WHEN** `particulars serve --mcp` is started in a directory whose ancestor has a `.dkf` pointing at a valid workspace
@@ -18,6 +24,14 @@ The stdio Model Context Protocol front-end: one server bound to one workspace, t
 #### Scenario: No workspace over HTTP
 - **WHEN** `particulars serve --mcp --http 127.0.0.1:8080` is started with no resolvable workspace
 - **THEN** the process exits with code 5 without listening
+
+#### Scenario: Neither protocol
+- **WHEN** `particulars serve --http 127.0.0.1:8080` is started
+- **THEN** it exits 2 with a message saying `serve` needs `--mcp` or `--api`
+
+#### Scenario: Both on one listener
+- **WHEN** `particulars serve --mcp --api --http 127.0.0.1:8080` is started
+- **THEN** `/mcp` serves MCP and `/api/v1/` serves the REST views, over the one workspace
 
 ### Requirement: Spec tool surface
 The server SHALL expose tools named exactly `particular_define`, `particular_resolve`, `particular_merge`, `claim_assert`, `claim_retract`, `synthesis_create`, `knowledge_recall`, `conflict_detect`, `lineage_trace`, and `knowledge_publish`, with the parameter names given in the DKF specification (`synthesis_create` additionally takes `particular_id`; `knowledge_publish` takes `claim_ids`, `scope`, `source`, and optional `reason`). `claim_assert` SHALL take a required `evidential` of `observed`, `inferred`, or `held`, with no default, refusing `confidence` together with `held`; it SHALL accept `source.document` as either a string or a mapping of `ref`, `author`, `hash`, and `quote`, accepting `uri` as a legacy alias for `ref` and refusing a mapping carrying both. Every tool taking `source` SHALL publish an input schema in which `source.document` is stated as either a string or an object with the properties `ref`, `uri`, `author`, `hash`, and `quote`. Every tool taking `source` SHALL accept `source.quote` and `source.hash` as shorthand for the document's `quote` and `hash`, and `source.document_author` (or `source.document-author`) as shorthand for the document's `author`: the shorthand fills that field of the per-call document, a string document becoming its `ref`, and the written object SHALL be identical to one sent with the field nested, a shorthand author resolving as `document.author` does. A shorthand field without a per-call `source.document`, or set both as shorthand and inside the document with a different value, SHALL be a usage error that names where the field belongs; the same value given both ways SHALL be accepted and written once. `claim_assert` and `synthesis_create` SHALL accept the same top-level shorthand. Top-level `scope` and `topics` are shorthand for `context.scope` and `context.topics`: when both scopes are given `context.scope` SHALL win, and when both topic lists are given the written topics SHALL be their union, `context.topics` first, without duplicates. Top-level `document`, `quote`, `hash`, `document_author` (or `document-author`), `harness`, and `model` are shorthand for the same fields of `source`, folded into `source` before provenance resolves so that every rule above applies to them unchanged; a field given both at the top level and in `source` with a different value SHALL be a usage error, and the same value given both ways SHALL be accepted. A document given both at the top level and in `source` SHALL be merged field by field after each is read as a document — a string being `{ref: string}` — keeping a field set on either side, accepting a field equal on both, and refusing with a usage error a field that differs. The written object SHALL be identical to one sent through `source` and `context`. `source.author` and `document.author` SHALL accept a particular id, URI, or bare name, resolved for writing per `source-attribution`: an unknown id or an ambiguous per-call name is an error result; a server-flag or workspace default that is ambiguous is written unchanged. `claim_retract` SHALL accept an optional `kind`. `synthesis_create` SHALL accept `method` only from the closed vocabulary. `knowledge_recall` SHALL accept an optional `author` — an id, URI, label, or alias — returning the objects asserted by or reported from that particular's merge class, each entry carrying `relations` (`asserted`, `reported`, or both), combinable with `particular_id`, `scope`, `topics`, and `include_retracted`. `knowledge_recall` SHALL accept an optional `query`, free text, that performs recall by query as defined for `recall --query` in `knowledge-query`, combinable with `author`, `scope`, `topics`, `include_retracted`, and `limit`, where `limit` counts particulars; passing both `query` and `particular_id` SHALL be a usage error, and `query` SHALL NOT be treated as a particular reference. Parameters that identify a particular SHALL accept an id, URI, label, or alias; `knowledge_publish` SHALL accept claim and synthesis ids only. Each tool's structured result SHALL equal the corresponding CLI verb's `--json` output. Query tools SHALL be annotated read-only; `particular_define` idempotent; no tool destructive.
@@ -269,7 +283,7 @@ The descriptions and parameter schemas of `claim_assert` and `particular_define`
 - **THEN** its URI examples name identities, not articles or feeds, and it states that a particular is a thing in the world, not a document being read
 
 ### Requirement: HTTP transport
-With `--http <addr>`, where `addr` is `host:port` and a missing host means every interface, the server SHALL serve MCP Streamable HTTP at the path `/mcp`. Every session SHALL be served by the one server bound to the workspace. Tools, results, errors, instructions, prompts and resources SHALL be identical to those over stdio. Other paths SHALL return 404, except `/healthz`. On startup the server SHALL write to stderr the version, the workspace root, the address it listens on, and whether a token is required.
+With `--http <addr>`, where `addr` is `host:port` and a missing host means every interface, the server SHALL serve MCP Streamable HTTP at the path `/mcp` when `--mcp` is given, and the REST views under `/api/v1/` when `--api` is given. Every MCP session and every REST request SHALL be served against the one workspace the server is bound to. MCP tools, results, errors, instructions, prompts and resources SHALL be identical to those over stdio. Paths not served SHALL return 404, except `/healthz`. On startup the server SHALL write to stderr the version, the workspace root, the address it listens on, the paths it serves, and whether a token is required.
 
 #### Scenario: The same result over both transports
 - **WHEN** one client calls `knowledge_recall{particular_id: "Project X"}` over stdio and another calls it over HTTP, on the same workspace
@@ -279,8 +293,12 @@ With `--http <addr>`, where `addr` is `host:port` and a missing host means every
 - **WHEN** a request is sent to `/` on a server started with `--http`
 - **THEN** the response is 404
 
+#### Scenario: REST only
+- **WHEN** a server started with `serve --api --http 127.0.0.1:8080` receives a request to `/mcp`
+- **THEN** the response is 404
+
 ### Requirement: HTTP requires a token off loopback
-The token SHALL be read from `DKF_HTTP_TOKEN`, or from the file named by `--http-token-file`, whose contents with surrounding whitespace trimmed are the token. The file SHALL win when both are set. An empty token SHALL count as none. When a token is configured, every request to `/mcp` SHALL carry `Authorization: Bearer <token>`. The comparison SHALL be in constant time. A request without the token, or with a different one, SHALL get 401 and SHALL not reach the server. When no token is configured, the server SHALL listen only if `addr`'s host is `127.0.0.1`, `::1` or `localhost`. Otherwise it SHALL exit with a usage error before listening.
+The token SHALL be read from `DKF_HTTP_TOKEN`, or from the file named by `--http-token-file`, whose contents with surrounding whitespace trimmed are the token. The file SHALL win when both are set. An empty token SHALL count as none. When a token is configured, every request to `/mcp` and every request under `/api/` SHALL carry `Authorization: Bearer <token>`. The comparison SHALL be in constant time. A request without the token, or with a different one, SHALL get 401 and SHALL not reach the server. When no token is configured, the server SHALL listen only if `addr`'s host is `127.0.0.1`, `::1` or `localhost`. Otherwise it SHALL exit with a usage error before listening.
 
 #### Scenario: Missing token
 - **WHEN** a server started with `DKF_HTTP_TOKEN=s3cret --http :8080` receives an `initialize` request with no `Authorization` header
@@ -297,6 +315,10 @@ The token SHALL be read from `DKF_HTTP_TOKEN`, or from the file named by `--http
 #### Scenario: Tokenless on loopback
 - **WHEN** `particulars serve --mcp --http 127.0.0.1:8080` is started with no token configured
 - **THEN** it listens, and serves requests without an `Authorization` header
+
+#### Scenario: Token guards the REST views
+- **WHEN** a server started with `DKF_HTTP_TOKEN=s3cret serve --api --http :8080` receives `GET /api/v1/status` with `Authorization: Bearer wrong`
+- **THEN** the response is 401
 
 ### Requirement: Health endpoint
 `GET /healthz` SHALL return 200 with a JSON body `{"status": "ok", "version": <version>}` once the workspace is loaded and the listener is up. It SHALL not require the token, and SHALL reveal no workspace content, path or configuration.
@@ -329,4 +351,15 @@ On SIGTERM or SIGINT, a server speaking HTTP SHALL stop accepting new connection
 #### Scenario: Terminated during a write
 - **WHEN** SIGTERM arrives while a `claim_assert` call is in flight
 - **THEN** the call completes, its claim file and index entry are written, and the process exits 0
+
+### Requirement: Open listing tool
+The server SHALL expose `open_list(particular_id?, scope?)` as a read-only tool whose description begins with "(particulars extension, not part of the DKF tool set)". Its structured result SHALL equal `particulars open [<particular>] [--scope <s>] --json`, with the entry shape and order that `open-listing` defines. `particular_id` SHALL accept an id, URI, label or alias. An unknown one SHALL be an error result with code `not_found`, and an invalid scope SHALL be an error result with code `usage`.
+
+#### Scenario: Workspace-wide held tensions
+- **WHEN** `open_list{}` is called in a workspace where two particulars each hold one synthesis open
+- **THEN** the structured result has `count: 2`, ordered by the open syntheses' timestamps ascending
+
+#### Scenario: Unknown particular
+- **WHEN** `open_list{particular_id: "Nobody"}` is called
+- **THEN** the result has `isError: true` and `error.code: "not_found"`
 
