@@ -145,6 +145,18 @@ var routes = []route{
 	{"/api/v1/open", []param{particular, scope}, graphView(func(c *call, g *store.Graph) (view.Result, error) {
 		return view.Open(g, view.OpenParams{Particular: c.str("particular"), Scope: c.str("scope")})
 	})},
+	{"/api/v1/find", []param{{name: "query", required: true}, particular, limit, scope, author, includeRetracted}, func(c *call) (view.Result, error) {
+		p := view.FindParams{Query: c.str("query"), Particular: c.str("particular"), Limit: c.opt("limit"), Scope: c.str("scope"),
+			Author: c.str("author"), IncludeRetracted: c.on("include_retracted")}
+		if err := p.Check(); err != nil {
+			return view.Result{}, err
+		}
+		g, err := c.graph()
+		if err != nil {
+			return view.Result{}, err
+		}
+		return view.Find(g, p)
+	}},
 	{"/api/v1/topics", []param{particular, scope, includeRetracted}, graphView(func(c *call, g *store.Graph) (view.Result, error) {
 		return view.Topics(g, view.TopicsParams{Particular: c.str("particular"), Scope: c.str("scope"), IncludeRetracted: c.on("include_retracted")})
 	})},

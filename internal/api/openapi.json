@@ -574,6 +574,104 @@
         ]
       }
     },
+    "/api/v1/find": {
+      "get": {
+        "operationId": "find",
+        "summary": "Claims and syntheses whose content matches a query, compact",
+        "responses": {
+          "200": {
+            "description": "The same JSON value as `particulars find <query> --json`.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: If-None-Match matched the ETag."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "description": "The words to look for in claim and synthesis content",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "particular",
+            "in": "query",
+            "required": false,
+            "description": "Restrict to this particular's merge class (id, URI, label or alias)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Keep the first N matching entries (default 10)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "Only this effective scope: personal, organisation or public",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author",
+            "in": "query",
+            "required": false,
+            "description": "Only objects asserted by or reported from this particular (id, URI, label or alias)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_retracted",
+            "in": "query",
+            "required": false,
+            "description": "Include retracted claims and syntheses",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/topics": {
       "get": {
         "operationId": "topics",

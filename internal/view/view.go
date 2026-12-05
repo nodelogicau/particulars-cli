@@ -308,6 +308,54 @@ func Open(g *store.Graph, in OpenParams) (Result, error) {
 	return Result{fmt.Sprintf("%d open", len(entries)), map[string]any{"entries": entries, "count": len(entries)}}, nil
 }
 
+// FindParams selects a find: the claims and syntheses whose content matches
+// a query, compact. A nil Limit means query.DefaultFindLimit.
+type FindParams struct {
+	Query            string
+	Particular       string
+	Author           string
+	Scope            string
+	IncludeRetracted bool
+	Limit            *int
+}
+
+// Check refuses a malformed find before any workspace is read.
+func (in FindParams) Check() error {
+	if strings.TrimSpace(in.Query) == "" {
+		return apperr.Usage("query must not be empty")
+	}
+	if in.Limit != nil && *in.Limit < 1 {
+		return apperr.Usage("limit must be a positive integer, got %d", *in.Limit)
+	}
+	_, err := Scope(in.Scope)
+	return err
+}
+
+// Find is claim_find / `find --json`.
+func Find(g *store.Graph, in FindParams) (Result, error) {
+	if err := in.Check(); err != nil {
+		return Result{}, err
+	}
+	sc, _ := Scope(in.Scope)
+	opts := query.FindOptions{Scope: sc, IncludeRetracted: in.IncludeRetracted}
+	if in.Limit != nil {
+		opts.Limit = *in.Limit
+	}
+	var err error
+	if opts.Subject, err = subject(g, in.Particular); err != nil {
+		return Result{}, err
+	}
+	if opts.Author, err = subject(g, in.Author); err != nil {
+		return Result{}, err
+	}
+	res := query.Find(g, in.Query, opts)
+	summary := fmt.Sprintf("%d matching", res.Count)
+	if res.Omitted > 0 {
+		summary += fmt.Sprintf(" (%d omitted by limit)", res.Omitted)
+	}
+	return Result{summary, res}, nil
+}
+
 // TopicsParams narrows a topic listing.
 type TopicsParams struct {
 	Particular       string

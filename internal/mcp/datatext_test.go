@@ -58,6 +58,7 @@ func TestEveryToolRepeatsItsDataAsText(t *testing.T) {
 	call("topics_list", map[string]any{})
 	call("unresolved_list", map[string]any{"include_none": true})
 	call("open_list", map[string]any{})
+	call("claim_find", map[string]any{"query": "Postgres"})
 	call("workspace_status", map[string]any{})
 	call("knowledge_publish", map[string]any{"claim_ids": []string{a}, "scope": "organisation"})
 	call("particular_merge", map[string]any{"uri_a": "Project X", "uri_b": "Project Y"})

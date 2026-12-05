@@ -280,6 +280,7 @@ particulars extensions (not part of the DKF tool set):
 | `topics_list` | `{topics: [{topic, assertions, particulars}], count}` |
 | `unresolved_list` | `{entries: [{particular, label, uri, members?, synthesis, timestamp, unresolved, unsynthesised}], count}` — each current synthesis's `unresolved`, oldest first; `particular_id?`, `scope?`, `include_none?` |
 | `open_list` | `{entries: [{particular, label, uri, members?, synthesis, timestamp, current, inputs, unresolved}], count}` — the tensions held open, longest held first; `particular_id?`, `scope?` |
+| `claim_find` | `{query, particulars: [{particular, label, resolution}], entries: [{id, type, subject, label, current?, unsynthesised?, open?, topics?, timestamp, excerpt, relations?}], count, omitted}` — the check before asserting: only entries whose content matches `query`, compact, whole-query matches first, then by words matched, then newest; `particular_id?`, `limit?` (default 10), `scope?`, `author?`, `include_retracted?` |
 | `workspace_status` | `detail?`: root, id, base-uri, counts, `validate` summary, conflicts, and — inside a git checkout — `git.uncommitted` (read-only). Compact by default: conflicts as totals plus the 10 highest-priority particulars with counts (`omitted` counts the rest), `uncommitted` as a count; `detail: true` gives the full reports and paths |
 
 `source` is `{author?, harness?, model?, document?, quote?, hash?, document_author?}`; `context` is `{scope?, topics[]?}`.

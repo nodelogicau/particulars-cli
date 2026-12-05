@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- **`particulars find`, MCP `claim_find` and REST `/api/v1/find`: the check
+  before asserting.** `find` returns only the claims and syntheses whose
+  content matches the query, matched exactly as `recall --query` marks
+  entries `matched`.
+  - **Compact entries:** each is an id, its particular and label, the
+    `current`/`unsynthesised`/`open` flags, topics, timestamp, and a
+    200-character `excerpt`, with no `source`, `basis`, `inputs` or
+    `unresolved`.
+  - **Order and limit:** whole-query matches first, then by the number of
+    query words matched, then newest. `--limit` keeps the first N (default 10)
+    and `omitted` counts the rest.
+  - **Named particulars:** `particulars` lists the particulars the query names
+    exactly, so the agent can choose a subject in the same call.
+  - **Why:** `recall --query` answers "what is believed about the things this
+    names", so its cap keeps each particular's belief ahead of the matching
+    entries. On the dogfood workspace, `recall --query timeout --entry-limit 5`
+    returned 5 entries (7.4k characters) and none of them was the one claim
+    that mentions a timeout. `find timeout` returns that claim in 539
+    characters. For `"entry limit"`, it's 4.5k against 21.5k.
+  - The skill's loop now runs `find` before `claim assert`, and the
+    `claim_assert` and `knowledge_recall` descriptions point to `claim_find`.
+    `knowledge_recall` itself is unchanged. `find` is a particulars extension,
+    not part of the DKF tool set.
+
 ## v0.22.0 — held tensions, served over HTTP, and a bounded recall
 
 - **BREAKING: `workspace_status` is compact by default.** It used to list

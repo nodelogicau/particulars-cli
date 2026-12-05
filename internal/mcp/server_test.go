@@ -117,7 +117,7 @@ func id(m map[string]any, keys ...string) string {
 func TestInstructionsAndPrompt(t *testing.T) {
 	h := newHarness(t, "claude-ai", "ben")
 	ins := h.cs.InitializeResult().Instructions
-	if !strings.Contains(ins, h.ws.Root) || !strings.Contains(ins, "Recall **before** you assert") {
+	if !strings.Contains(ins, h.ws.Root) || !strings.Contains(ins, "Recall and find **before** you assert") {
 		t.Errorf("instructions:\n%s", ins[:200])
 	}
 	ps, err := h.cs.ListPrompts(context.Background(), nil)
@@ -330,7 +330,7 @@ func TestStdioBinary(t *testing.T) {
 	}
 	defer func() { _ = cs.Close() }()
 	tools, err := cs.ListTools(context.Background(), nil)
-	if err != nil || len(tools.Tools) != 14 {
+	if err != nil || len(tools.Tools) != 15 {
 		t.Fatalf("tools: %v %v", err, tools)
 	}
 	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "workspace_status", Arguments: map[string]any{}})
@@ -362,7 +362,7 @@ func TestInstructionsCarryWorkspaceConventions(t *testing.T) {
 	if !strings.Contains(ins, "## Workspace conventions (dkf.md)") || !strings.Contains(ins, "Compose tags, never compound.") {
 		t.Errorf("default conventions should follow the skill body:\n%s", ins[len(ins)-300:])
 	}
-	if strings.Index(ins, "Workspace conventions") < strings.Index(ins, "Recall **before** you assert") {
+	if strings.Index(ins, "Workspace conventions") < strings.Index(ins, "Recall and find **before** you assert") {
 		t.Error("conventions must come after the skill body")
 	}
 	// Configured file wins over the default name.
@@ -832,12 +832,12 @@ func TestSourceDocumentSchema(t *testing.T) {
 func TestInstructionsMapCommandsToTools(t *testing.T) {
 	h := newHarness(t, "claude-ai", "ben")
 	ins := h.cs.InitializeResult().Instructions
-	pre, skillAt := strings.Index(ins, "## Using this skill over MCP"), strings.Index(ins, "Recall **before** you assert")
+	pre, skillAt := strings.Index(ins, "## Using this skill over MCP"), strings.Index(ins, "Recall and find **before** you assert")
 	if pre < 0 || skillAt < 0 || pre > skillAt {
 		t.Fatalf("the preamble should precede the skill body: %d, %d", pre, skillAt)
 	}
 	preamble := ins[pre:skillAt]
-	for _, want := range []string{"no `particulars` tool", "| `particulars particular resolve` | `particular_resolve` |", "| `particulars recall` | `knowledge_recall`", "the register is included below"} {
+	for _, want := range []string{"no `particulars` tool", "| `particulars particular resolve` | `particular_resolve` |", "| `particulars recall` | `knowledge_recall`", "| `particulars find` | `claim_find` |", "the register is included below"} {
 		if !strings.Contains(preamble, want) {
 			t.Errorf("preamble lacks %q", want)
 		}
