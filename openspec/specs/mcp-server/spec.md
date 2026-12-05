@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The Model Context Protocol front-end, over stdio or Streamable HTTP: one server bound to one workspace, the DKF specification's tool surface plus labelled extensions (`topics_list`, `workspace_status`, `unresolved_list`, `open_list`, `claim_find`), results identical to the CLI's `--json`, error mapping, provenance defaulted from the client handshake, instructions and prompt delivery, and write serialisation.
+The Model Context Protocol front-end, over stdio or Streamable HTTP: one server bound to one workspace, the DKF specification's tool surface plus labelled extensions (`topics_list`, `workspace_status`, `unresolved_list`, `open_list`, `claim_find`, `claim_assert_new`), results identical to the CLI's `--json`, error mapping, provenance defaulted from the client handshake, instructions and prompt delivery, and write serialisation.
 ## Requirements
 ### Requirement: MCP server bound to one workspace
 `particulars serve [--mcp] [--api] [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]` SHALL run a server bound at startup to exactly one workspace, resolved as every verb resolves it: the flag, then `DKF_WORKSPACE`, then `dkf.yaml`/`.dkf` discovery from the working directory. With `--mcp` it SHALL speak the Model Context Protocol. With `--api` it SHALL serve the REST views that `rest-api` defines. Without `--http`, the server SHALL speak MCP over stdio, and SHALL write nothing to stdout except JSON-RPC. With `--http` it SHALL serve whichever of MCP and the REST views were requested on the one listener, as *HTTP transport* requires, and SHALL write nothing to stdout. Without a workspace it SHALL exit with code 5 and a message on stderr, before speaking any transport.
@@ -425,3 +425,43 @@ The server SHALL expose `claim_find(query, particular_id?, limit?, scope?, autho
 - **WHEN** `claim_find{query: ""}` is called
 - **THEN** the result is an error result with code `usage`
 
+### Requirement: Assert-unless-found tool
+The server SHALL expose `claim_assert_new` as an additive, non-destructive tool. Its description SHALL begin with "(particulars extension, not part of the DKF tool set)".
+
+**Inputs:** every input `claim_assert` takes, with the same names, schema, shorthand and folding, plus a required `unless_found`, a string.
+
+**Result:** its structured result SHALL equal `particulars claim assert --unless-found <unless_found> --json` with the corresponding flags, as `assert-unless-found` defines it, over the same workspace state:
+- `"asserted": true` with the claim when nothing is found;
+- `"asserted": false` with `found` when something is.
+
+A result with `asserted: false` SHALL NOT be an error result. Its text SHALL say that nothing was written and how many entries were found.
+
+**Errors:** refusals SHALL be error results carrying the CLI's codes. An empty `unless_found` SHALL be a `usage` error.
+
+**Locking:** the check and the write SHALL run under the server's write lock, as one operation.
+
+**Descriptions:**
+- `claim_assert_new`'s description SHALL say that it asserts the claim unless an entry on the same particular already contains every word of `unless_found`, and that to write anyway the caller uses `claim_assert`.
+- `claim_assert`'s and `claim_find`'s descriptions SHALL name `claim_assert_new` as the one-call form.
+
+`claim_assert` SHALL be unchanged.
+
+#### Scenario: One call writes a new claim
+- **WHEN** `claim_assert_new{particular_id: "Project X", content: "The bridge adds 1–3 s of latency per call", evidential: "observed", unless_found: "bridge latency"}` is called, and no entry on Project X contains both words
+- **THEN** the claim is written, and the result equals `claim_assert`'s with `asserted: true`
+
+#### Scenario: One call reports the existing claim
+- **WHEN** the same call is made and a claim on Project X contains both words
+- **THEN** nothing is written, and the result is not an error and carries `asserted: false` and `found`
+
+#### Scenario: Equal to the CLI
+- **WHEN** `claim_assert_new` and `particulars claim assert --unless-found` are run with the same inputs over the same workspace state
+- **THEN** their structured results are equal, apart from the minted id and the timestamp when a claim is written
+
+#### Scenario: Missing unless_found
+- **WHEN** `claim_assert_new` is called without `unless_found`
+- **THEN** the result is an error result naming `unless_found`, and nothing is written
+
+#### Scenario: Blank unless_found
+- **WHEN** `claim_assert_new` is called with `unless_found: " "`
+- **THEN** the result is an error result with code `usage`, and nothing is written
