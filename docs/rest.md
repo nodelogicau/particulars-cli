@@ -33,6 +33,7 @@ in a path segment as `%2F`.
 | `/api/v1/objects/{id}/lineage` | `depth` | `lineage <id> --json` |
 | `/api/v1/unresolved` | `particular`, `scope`, `include_none` | `unresolved --json` |
 | `/api/v1/open` | `particular`, `scope` | `open --json` |
+| `/api/v1/find` | `query` (required), `particular`, `limit`, `scope`, `author`, `include_retracted` | `find <query> --json` |
 | `/api/v1/topics` | `particular`, `scope`, `include_retracted` | `topics --json` |
 | `/api/v1/status` | `detail` | `workspace_status`: compact unless `detail=true` |
 | `/api/v1/openapi.json` | — | the OpenAPI 3.1 document for all of the above |

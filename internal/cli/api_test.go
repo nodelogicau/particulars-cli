@@ -130,6 +130,8 @@ func TestAPIViewsEqualCLI(t *testing.T) {
 		{"/api/v1/topics?particular=Project%20X", []string{"topics", "Project X"}},
 		{"/api/v1/particulars/Project%20Y?entry_limit=2", []string{"recall", "Project Y", "--entry-limit", "2"}},
 		{"/api/v1/recall?query=Postgres&entry_limit=1", []string{"recall", "--query", "Postgres", "--entry-limit", "1"}},
+		{"/api/v1/find?query=Postgres", []string{"find", "Postgres"}},
+		{"/api/v1/find?query=Postgres%20MySQL&limit=1&particular=Project%20X", []string{"find", "Postgres MySQL", "--limit", "1", "--particular", "Project X"}},
 	} {
 		r := apiGet(t, ts, c.path)
 		if r.status != http.StatusOK {
@@ -183,6 +185,9 @@ func TestAPIErrors(t *testing.T) {
 		{"GET", "/api/v1/particulars/Project%20X?entry_limit=0", 400, "usage"},
 		{"GET", "/api/v1/status?detail=yes", 400, "usage"},
 		{"GET", "/api/v1/recall?query=Postgres&entry_limit=-1", 400, "usage"},
+		{"GET", "/api/v1/find", 400, "usage"},
+		{"GET", "/api/v1/find?query=Postgres&limit=0", 400, "usage"},
+		{"GET", "/api/v1/find?query=Postgres&particular=Nobody", 404, "not_found"},
 		{"GET", "/api/v1/recall?topic=db&entry_limit=5", 400, "usage"},
 		{"GET", "/api/v1/particulars/Project%20X?limit=2&entry_limit=2", 400, "usage"},
 		{"GET", "/api/v1/resolve", 400, "usage"},

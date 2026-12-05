@@ -29,7 +29,7 @@ func (s *Server) registerTools() {
 		Description: "Declare that two URIs denote the same particular. Writes a merge record; nothing is rewritten. Merged particulars form one class for knowledge_recall and conflict_detect. Undo with claim_retract on the merge id."},
 		s.particularMerge)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "claim_assert", InputSchema: withSource[assertIn](), Annotations: additive,
-		Description: "Record one falsifiable statement about a particular, with evidence in source.document and calibrated confidence. The statement is about the thing in the world; what you read goes in source.document (who produced it in document.author) — content that names an article or URL is a citation, not a claim. Recall first (knowledge_recall) so you extend or reconcile rather than duplicate. An inferred claim names what it was inferred from in basis — a rule of thumb lists its instances. Claims are immutable; correct them with claim_retract + a new claim, or a synthesis."},
+		Description: "Record one falsifiable statement about a particular, with evidence in source.document and calibrated confidence. The statement is about the thing in the world; what you read goes in source.document (who produced it in document.author) — content that names an article or URL is a citation, not a claim. Check first (claim_find) so you extend or reconcile rather than duplicate. An inferred claim names what it was inferred from in basis — a rule of thumb lists its instances. Claims are immutable; correct them with claim_retract + a new claim, or a synthesis."},
 		s.claimAssert)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "claim_retract", InputSchema: withSource[retractIn](), Annotations: additive,
 		Description: "Append a retracted block (reason, source, optional superseded_by) to a claim, synthesis, merge, or promotion record. Retracting a promotion returns the objects it covered to the scope they would have had without it. Never deletes; provenance is preserved. Syntheses that cite a retracted input become stale until re-synthesised."},
@@ -38,7 +38,7 @@ func (s *Server) registerTools() {
 		Description: "Record a synthesis you have already reasoned: inputs with roles (thesis = the belief challenged, antithesis = the challenger; weight primary|qualifying), content carrying the reasoning, and the mandatory unresolved — state what remains open, or exactly 'None identified'. A synthesis is itself a claim and becomes the current belief for its particular."},
 		s.synthesisCreate)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "knowledge_recall", Annotations: readOnly,
-		Description: "Retrieve claims and syntheses about a particular (by id, URI, label, or alias) and/or carrying every given topic, in lineage order (inputs before the syntheses citing them). Marks the current synthesis and each unsynthesised entry. Operates across merged particulars. With query (free text) instead of particular_id, resolves every particular whose label, alias, or content matches the query or any of its words, and returns each one's recall grouped by particular with its resolution (label, alias, lexical), exact names first and matching entries marked. Pass entry_limit (5 is a good default) to get the current belief and what disputes it without the whole history: it keeps current, then unsynthesised, then matched entries, most recent first, and omitted counts the rest; recall again without it, or use lineage_trace, when you need the history."},
+		Description: "Retrieve claims and syntheses about a particular (by id, URI, label, or alias) and/or carrying every given topic, in lineage order (inputs before the syntheses citing them). Marks the current synthesis and each unsynthesised entry. Operates across merged particulars. With query (free text) instead of particular_id, resolves every particular whose label, alias, or content matches the query or any of its words, and returns each one's recall grouped by particular with its resolution (label, alias, lexical), exact names first and matching entries marked. Pass entry_limit (5 is a good default) to get the current belief and what disputes it without the whole history: it keeps current, then unsynthesised, then matched entries, most recent first, and omitted counts the rest; recall again without it, or use lineage_trace, when you need the history. To check whether something is already recorded before asserting, use claim_find: it returns only the matching entries, compactly."},
 		s.knowledgeRecall)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "conflict_detect", Annotations: readOnly,
 		Description: "Structural conflict sets for a particular (or a given set of claim ids): current synthesis, unsynthesised assertions not reconciled into it, stale syntheses citing a retracted input, and a priority. The tool does not judge contradiction — you do."},
@@ -55,6 +55,9 @@ func (s *Server) registerTools() {
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "unresolved_list", Annotations: readOnly,
 		Description: "(particulars extension, not part of the DKF tool set) What each current synthesis admits it could not settle, oldest first — the open questions of the current belief, with the number of unsynthesised assertions in each class so you can see where a question may already have new evidence. Entries saying \"None identified\" are hidden unless include_none."},
 		s.unresolvedList)
+	sdk.AddTool(s.srv, &sdk.Tool{Name: "claim_find", Annotations: readOnly,
+		Description: "(particulars extension, not part of the DKF tool set) The check to run before asserting: have I already recorded this? Returns only the claims and syntheses whose content contains the query or any of its words (matched as knowledge_recall's query matches), compact — id, subject and label, current/unsynthesised/open flags, topics, timestamp, and a 200-character excerpt, without source, basis, inputs, or unresolved. Whole-query matches first, then by words matched, then most recent; limit (default 10) keeps the first N and omitted counts the rest. particulars lists the particulars the query names exactly. Pass the distinctive words of what you are about to write, not a question. Use knowledge_recall for what is believed about a thing."},
+		s.claimFind)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "open_list", Annotations: readOnly,
 		Description: "(particulars extension, not part of the DKF tool set) The tensions held open, longest held first: every positions synthesis with concludes: false in the lineage of its particular's current synthesis that no concluding synthesis has settled. Each entry names its inputs (the positions held), its unresolved text, and whether it is the particular's current synthesis. Use it to revisit held tensions; settling one is a judgement for the person, not a default."},
 		s.openList)
@@ -708,6 +711,21 @@ type openIn struct {
 func (s *Server) openList(ctx context.Context, req *sdk.CallToolRequest, in openIn) (*sdk.CallToolResult, any, error) {
 	return s.withGraph(func(g *store.Graph) (view.Result, error) {
 		return view.Open(g, view.OpenParams{Particular: in.ParticularID, Scope: in.Scope})
+	})
+}
+
+type findIn struct {
+	Query            string `json:"query" jsonschema:"the words to look for in claim and synthesis content: the distinctive words of what you are about to write"`
+	ParticularID     string `json:"particular_id,omitempty" jsonschema:"restrict to one particular's merge class (id, URI, label, or alias)"`
+	Limit            *int   `json:"limit,omitempty" jsonschema:"keep the first N matching entries (default 10, at least 1)"`
+	Scope            string `json:"scope,omitempty" jsonschema:"only entries with this effective scope"`
+	Author           string `json:"author,omitempty" jsonschema:"only entries asserted by or reported from this particular (id, URI, label, or alias)"`
+	IncludeRetracted bool   `json:"include_retracted,omitempty" jsonschema:"include retracted claims and syntheses"`
+}
+
+func (s *Server) claimFind(ctx context.Context, req *sdk.CallToolRequest, in findIn) (*sdk.CallToolResult, any, error) {
+	return s.withGraph(func(g *store.Graph) (view.Result, error) {
+		return view.Find(g, view.FindParams{Query: in.Query, Particular: in.ParticularID, Limit: in.Limit, Scope: in.Scope, Author: in.Author, IncludeRetracted: in.IncludeRetracted})
 	})
 }
 
