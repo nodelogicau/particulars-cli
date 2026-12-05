@@ -15,6 +15,7 @@ import (
 	"github.com/nodelogicau/particulars-cli/internal/dkf"
 	"github.com/nodelogicau/particulars-cli/internal/query"
 	"github.com/nodelogicau/particulars-cli/internal/store"
+	"github.com/nodelogicau/particulars-cli/internal/view"
 )
 
 func (s *Server) registerTools() {
@@ -54,6 +55,9 @@ func (s *Server) registerTools() {
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "unresolved_list", Annotations: readOnly,
 		Description: "(particulars extension, not part of the DKF tool set) What each current synthesis admits it could not settle, oldest first — the open questions of the current belief, with the number of unsynthesised assertions in each class so you can see where a question may already have new evidence. Entries saying \"None identified\" are hidden unless include_none."},
 		s.unresolvedList)
+	sdk.AddTool(s.srv, &sdk.Tool{Name: "open_list", Annotations: readOnly,
+		Description: "(particulars extension, not part of the DKF tool set) The tensions held open, longest held first: every positions synthesis with concludes: false in the lineage of its particular's current synthesis that no concluding synthesis has settled. Each entry names its inputs (the positions held), its unresolved text, and whether it is the particular's current synthesis. Use it to revisit held tensions; settling one is a judgement for the person, not a default."},
+		s.openList)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "workspace_status", Annotations: readOnly,
 		Description: "(particulars extension, not part of the DKF tool set) The bound workspace: root, id, base-uri, object counts, validate summary, open conflicts, and — when inside a git checkout — workspace files not yet committed. Read-only; never runs a git command that writes."},
 		s.workspaceStatus)
@@ -61,31 +65,9 @@ func (s *Server) registerTools() {
 
 // --- helpers --------------------------------------------------------------
 
-func (s *Server) load() (*store.Graph, error) {
-	g, err := s.ws.Load()
-	if err != nil {
-		return nil, err
-	}
-	if err := g.Err(); err != nil {
-		return nil, err
-	}
-	return g, nil
-}
+func (s *Server) load() (*store.Graph, error) { return view.Load(s.ws) }
 
-func resolveOne(g *store.Graph, q string) (*dkf.Particular, error) {
-	matches := query.Resolve(g, q)
-	switch len(matches) {
-	case 0:
-		return nil, apperr.NotFound("no particular matches %q", q)
-	case 1:
-		return matches[0], nil
-	}
-	ids := make([]string, len(matches))
-	for i, m := range matches {
-		ids[i] = m.ID
-	}
-	return nil, apperr.Usage("%q is ambiguous; it matches %s — use an id or uri", q, strings.Join(ids, ", "))
-}
+func resolveOne(g *store.Graph, q string) (*dkf.Particular, error) { return view.ResolveOne(g, q) }
 
 func (s *Server) scope(in string) (dkf.Scope, error) {
 	sc := dkf.Scope(in)
@@ -165,19 +147,7 @@ type resolveIn struct {
 }
 
 func (s *Server) particularResolve(ctx context.Context, req *sdk.CallToolRequest, in resolveIn) (*sdk.CallToolResult, any, error) {
-	g, err := s.load()
-	if err != nil {
-		return errResult(err), nil, nil
-	}
-	matches := query.Resolve(g, in.Query)
-	switch len(matches) {
-	case 0:
-		return okResult("no particular matches " + in.Query), map[string]any{"particular": nil}, nil
-	case 1:
-		return okResult(matches[0].ID + " " + matches[0].Label), map[string]any{"particular": matches[0]}, nil
-	}
-	_, err = resolveOne(g, in.Query)
-	return errResult(err), nil, nil
+	return s.withGraph(func(g *store.Graph) (view.Result, error) { return view.Resolve(g, in.Query) })
 }
 
 type mergeIn struct {
@@ -653,6 +623,23 @@ func (s *Server) synthesisCreate(ctx context.Context, req *sdk.CallToolRequest, 
 
 // --- queries ----------------------------------------------------------------
 
+// viewResult turns a view's outcome into a tool result.
+func viewResult(r view.Result, err error) (*sdk.CallToolResult, any, error) {
+	if err != nil {
+		return errResult(err), nil, nil
+	}
+	return okResult(r.Summary), r.Data, nil
+}
+
+// withGraph loads the graph and runs a view over it.
+func (s *Server) withGraph(fn func(*store.Graph) (view.Result, error)) (*sdk.CallToolResult, any, error) {
+	g, err := s.load()
+	if err != nil {
+		return errResult(err), nil, nil
+	}
+	return viewResult(fn(g))
+}
+
 type recallIn struct {
 	ParticularID     string   `json:"particular_id,omitempty" jsonschema:"id, URI, label, or alias; omit to recall by topic only"`
 	Query            string   `json:"query,omitempty" jsonschema:"free-text question or words; resolves particulars by label, alias, or content, then recalls each (exclusive with particular_id)"`
@@ -664,77 +651,14 @@ type recallIn struct {
 }
 
 func (s *Server) knowledgeRecall(ctx context.Context, req *sdk.CallToolRequest, in recallIn) (*sdk.CallToolResult, any, error) {
-	subject := in.ParticularID
-	if subject != "" && in.Query != "" {
-		return errResult(apperr.Usage("pass particular_id or query, not both")), nil, nil
-	}
-	if subject == "" && in.Query == "" && len(in.Topics) == 0 && in.Author == "" {
-		return errResult(apperr.Usage("pass particular_id, query, topics, author, or a combination")), nil, nil
-	}
-	g, err := s.load()
-	if err != nil {
+	params := view.RecallParams{Particular: in.ParticularID, Query: in.Query, Author: in.Author, Scope: in.Scope,
+		Topics: in.Topics, IncludeRetracted: in.IncludeRetracted, Limit: in.Limit}
+	if err := params.Check(); err != nil {
 		return errResult(err), nil, nil
 	}
-	opts := query.RecallOptions{Topics: in.Topics, IncludeRetracted: in.IncludeRetracted, Limit: in.Limit}
-	if in.Scope != "" {
-		if !dkf.ValidScope(dkf.Scope(in.Scope)) {
-			return errResult(apperr.Usage("invalid scope %q", in.Scope)), nil, nil
-		}
-		opts.Scope = dkf.Scope(in.Scope)
-	}
-	out := map[string]any{}
-	if subject != "" {
-		p, err := resolveOne(g, subject)
-		if err != nil {
-			return errResult(err), nil, nil
-		}
-		opts.Subject = p.ID
-		out["subject"] = p.ID
-		if class := g.ClassOf(p.ID); len(class) > 1 {
-			out["class"] = class
-		}
-	}
-	if in.Author != "" {
-		p, err := resolveOne(g, in.Author)
-		if err != nil {
-			return errResult(err), nil, nil
-		}
-		opts.Author = p.ID
-		out["author"] = p.ID
-	}
-	if in.Query != "" {
-		res, err := query.RecallQuery(g, in.Query, opts)
-		if err != nil {
-			return errResult(err), nil, nil
-		}
-		top := "(none)"
-		if len(res.Particulars) > 0 {
-			top = fmt.Sprintf("%s [%s]", res.Particulars[0].Label, res.Particulars[0].Resolution)
-		}
-		return okResult(fmt.Sprintf("%d particulars (%d omitted); top: %s", res.Count, res.Omitted, top)), res, nil
-	}
-	entries := query.Recall(g, opts)
-	out["entries"], out["count"] = entries, len(entries)
-	if opts.Subject != "" {
-		out["open"] = query.OpenEntries(entries)
-	}
-	cur := ""
-	for _, e := range entries {
-		if e.Current {
-			cur = e.ID
-		}
-	}
-	if cur != "" && query.HeldOpenCurrent(entries) == cur {
-		cur += " (held open)"
-	}
-	return okResult(fmt.Sprintf("%d entries; current: %s", len(entries), orNone(cur))), out, nil
-}
-
-func orNone(s string) string {
-	if s == "" {
-		return "(none)"
-	}
-	return s
+	return s.withGraph(func(g *store.Graph) (view.Result, error) {
+		return view.Recall(g, params)
+	})
 }
 
 type conflictIn struct {
@@ -746,23 +670,9 @@ func (s *Server) conflictDetect(ctx context.Context, req *sdk.CallToolRequest, i
 	if (in.ParticularID == "") == (len(in.ClaimIDs) == 0) {
 		return errResult(apperr.Usage("pass exactly one of particular_id or claim_ids")), nil, nil
 	}
-	g, err := s.load()
-	if err != nil {
-		return errResult(err), nil, nil
-	}
-	if len(in.ClaimIDs) > 0 {
-		r, err := query.AnalyseSet(g, in.ClaimIDs)
-		if err != nil {
-			return errResult(err), nil, nil
-		}
-		return okResult(fmt.Sprintf("set of %d: current %s, %d unsynthesised, %d stale", len(r.Set), orNone(r.Current), len(r.Unsynthesised), len(r.Stale))), r, nil
-	}
-	p, err := resolveOne(g, in.ParticularID)
-	if err != nil {
-		return errResult(err), nil, nil
-	}
-	reports := query.Conflicts(g, p.ID)
-	return okResult(fmt.Sprintf("%d report(s) for %s", len(reports), p.Label)), map[string]any{"reports": reports, "count": len(reports)}, nil
+	return s.withGraph(func(g *store.Graph) (view.Result, error) {
+		return view.Conflicts(g, view.ConflictParams{Particular: in.ParticularID, ClaimIDs: in.ClaimIDs})
+	})
 }
 
 type lineageIn struct {
@@ -774,15 +684,7 @@ func (s *Server) lineageTrace(ctx context.Context, req *sdk.CallToolRequest, in 
 	if !dkf.IsValidID(in.ClaimID) {
 		return errResult(apperr.Usage("%q is not a valid id", in.ClaimID)), nil, nil
 	}
-	g, err := s.load()
-	if err != nil {
-		return errResult(err), nil, nil
-	}
-	tree, err := query.Lineage(g, in.ClaimID, in.Depth)
-	if err != nil {
-		return errResult(err), nil, nil
-	}
-	return okResult("lineage of " + in.ClaimID), tree, nil
+	return s.withGraph(func(g *store.Graph) (view.Result, error) { return view.Lineage(g, in.ClaimID, in.Depth) })
 }
 
 type unresolvedIn struct {
@@ -792,20 +694,20 @@ type unresolvedIn struct {
 }
 
 func (s *Server) unresolvedList(ctx context.Context, req *sdk.CallToolRequest, in unresolvedIn) (*sdk.CallToolResult, any, error) {
-	g, err := s.load()
-	if err != nil {
-		return errResult(err), nil, nil
-	}
-	opts := query.UnresolvedOptions{IncludeNone: in.IncludeNone, Scope: dkf.Scope(in.Scope)}
-	if in.ParticularID != "" {
-		p, err := resolveOne(g, in.ParticularID)
-		if err != nil {
-			return errResult(err), nil, nil
-		}
-		opts.Subject = p.ID
-	}
-	entries := query.Unresolved(g, opts)
-	return okResult(fmt.Sprintf("%d unresolved", len(entries))), map[string]any{"entries": entries, "count": len(entries)}, nil
+	return s.withGraph(func(g *store.Graph) (view.Result, error) {
+		return view.Unresolved(g, view.UnresolvedParams{Particular: in.ParticularID, Scope: in.Scope, IncludeNone: in.IncludeNone})
+	})
+}
+
+type openIn struct {
+	ParticularID string `json:"particular_id,omitempty" jsonschema:"restrict to one particular's merge class (id, URI, label, or alias)"`
+	Scope        string `json:"scope,omitempty" jsonschema:"only entries whose open synthesis has this effective scope"`
+}
+
+func (s *Server) openList(ctx context.Context, req *sdk.CallToolRequest, in openIn) (*sdk.CallToolResult, any, error) {
+	return s.withGraph(func(g *store.Graph) (view.Result, error) {
+		return view.Open(g, view.OpenParams{Particular: in.ParticularID, Scope: in.Scope})
+	})
 }
 
 type topicsIn struct {
@@ -815,18 +717,7 @@ type topicsIn struct {
 }
 
 func (s *Server) topicsList(ctx context.Context, req *sdk.CallToolRequest, in topicsIn) (*sdk.CallToolResult, any, error) {
-	g, err := s.load()
-	if err != nil {
-		return errResult(err), nil, nil
-	}
-	opts := query.RecallOptions{IncludeRetracted: in.IncludeRetracted, Scope: dkf.Scope(in.Scope)}
-	if in.ParticularID != "" {
-		p, err := resolveOne(g, in.ParticularID)
-		if err != nil {
-			return errResult(err), nil, nil
-		}
-		opts.Subject = p.ID
-	}
-	topics := query.Topics(g, opts)
-	return okResult(fmt.Sprintf("%d topics", len(topics))), map[string]any{"topics": topics, "count": len(topics)}, nil
+	return s.withGraph(func(g *store.Graph) (view.Result, error) {
+		return view.Topics(g, view.TopicsParams{Particular: in.ParticularID, Scope: in.Scope, IncludeRetracted: in.IncludeRetracted})
+	})
 }

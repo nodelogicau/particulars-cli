@@ -410,3 +410,60 @@ see where an open question may already have new evidence.`,
 	cmd.Flags().StringVar(&scope, "scope", "", "only entries whose current synthesis has this effective scope")
 	return cmd
 }
+
+func (a *app) openCmd() *cobra.Command {
+	var scope string
+	cmd := &cobra.Command{
+		Use:   "open [<particular>] [--scope <s>]",
+		Short: "List the tensions held open, longest held first",
+		Long: `Lists every held-open synthesis: a positions synthesis with concludes: false
+in the lineage of its particular's current synthesis, not yet settled by a
+synthesis that carries concludes and cites it directly. These are the
+tensions a person has chosen to keep open. Each entry names its inputs (the
+positions held) and its unresolved text; [current] marks a tension that is
+its particular's current synthesis rather than one carried forward.`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: a.run(func(cmd *cobra.Command, args []string) error {
+			ws, err := a.openWorkspace()
+			if err != nil {
+				return err
+			}
+			g, err := loadGraph(ws)
+			if err != nil {
+				return err
+			}
+			opts := query.OpenListOptions{}
+			if len(args) == 1 {
+				p, err := resolveSubject(g, args[0])
+				if err != nil {
+					return err
+				}
+				opts.Subject = p.ID
+			}
+			if scope != "" {
+				if !dkf.ValidScope(dkf.Scope(scope)) {
+					return usageErr("invalid --scope %q", scope)
+				}
+				opts.Scope = dkf.Scope(scope)
+			}
+			entries := query.OpenList(g, opts)
+			return a.emit(map[string]any{"entries": entries, "count": len(entries)}, func(w io.Writer) {
+				if len(entries) == 0 {
+					fmt.Fprintln(w, "no open syntheses")
+					return
+				}
+				for _, e := range entries {
+					mark := ""
+					if e.Current {
+						mark = "  [current]"
+					}
+					fmt.Fprintf(w, "%s  %s  %s%s\n", e.Label, e.Synthesis, e.Timestamp.UTC().Format("2006-01-02"), mark)
+					fmt.Fprintf(w, "  inputs:     %s\n", strings.Join(e.Inputs, ", "))
+					fmt.Fprintf(w, "  unresolved: %s\n", e.Unresolved)
+				}
+			})
+		}),
+	}
+	cmd.Flags().StringVar(&scope, "scope", "", "only entries whose open synthesis has this effective scope")
+	return cmd
+}

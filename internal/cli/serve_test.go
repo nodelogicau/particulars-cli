@@ -14,7 +14,10 @@ func TestServeHTTPUsage(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"serve", "--http", "127.0.0.1:0"}, "requires --mcp"},
+		{[]string{"serve", "--http", "127.0.0.1:0"}, "needs --mcp or --api"},
+		{[]string{"serve", "--api"}, "--api needs --http"},
+		{[]string{"serve", "--mcp", "--api"}, "--api needs --http"},
+		{[]string{"serve", "--api", "--http", ":0"}, "token is required off loopback"},
 		{[]string{"serve", "--mcp", "--http-token-file", "tok"}, "needs --http"},
 		{[]string{"serve", "--mcp", "--http", ":0"}, "token is required off loopback"},
 		{[]string{"serve", "--mcp", "--http", "0.0.0.0:0"}, "token is required off loopback"},

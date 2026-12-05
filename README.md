@@ -173,6 +173,12 @@ Reasoning, numbers, and the cases that do favour the server:
 
 Details, tool table, and client configs: [`docs/mcp.md`](docs/mcp.md).
 
+**An app that needs no model** reads the same views over plain REST:
+`serve --api --http` adds `GET /api/v1/…` (recall, conflicts, unresolved, held
+tensions, lineage, topics, status) to the listener, each with the same JSON as
+`--json`, with ETags and an OpenAPI document. Run it with `--mcp` and the app and
+the agent share one workspace and one write lock. See [`docs/rest.md`](docs/rest.md).
+
 **ChatGPT desktop and Codex** install `particulars-<version>-plugin.zip` from the
 releases page: an Agent Plugins package carrying this skill and a setup skill,
 with no server inside. It needs the binary installed separately and runs only in
@@ -202,9 +208,10 @@ pushed by a workflow when a knowledge pull request is merged. See
 | `lineage <id> [--depth N]` | Provenance tree of a claim or synthesis: synthesis `inputs` by role and inferred claims' `basis`, each object expanded once (`repeated: true` thereafter) |
 | `conflicts [P] [--fail-on-conflicts]` | Unsynthesised claims and stale syntheses per particular, with the tensions held `open` |
 | `unresolved [P] [--include-none] [--scope S]` | What each current synthesis admits it could not settle, oldest first |
+| `open [P] [--scope S]` | The tensions held open across the workspace (or one particular), longest held first |
 | `index [--check]` | Rebuild `index.yaml`, or verify it (exit 4 on drift) |
 | `validate` | Structural and referential checks; exit 4 on errors |
-| `serve --mcp [--workspace D] [--http ADDR [--http-token-file F]]` | Serve the workspace to an MCP client over stdio, or over Streamable HTTP with a bearer token (see [docs/mcp.md](docs/mcp.md#over-http)) |
+| `serve [--mcp] [--api] [--workspace D] [--http ADDR [--http-token-file F]]` | Serve the workspace to an MCP client over stdio, or over Streamable HTTP with a bearer token (see [docs/mcp.md](docs/mcp.md#over-http)); `--api` adds read-only REST views on the same listener (see [docs/rest.md](docs/rest.md)) |
 | `publish <id>… --scope S [--reason R]` | Share claims and syntheses more widely; writes a promotion record (widen-only, never cascades) |
 | `export --format graph [--schema]` | Emit Microsoft Graph items so merged knowledge is searchable in M365 Copilot (see [docs/graph.md](docs/graph.md)) |
 | `export --format dot\|mermaid [--subject P]` | Draw the workspace: one particular's dialectic, or a map of them all (see [docs/visualise.md](docs/visualise.md)) |
@@ -259,7 +266,8 @@ with each report but never causes one: a tension held on purpose is not outstand
 work. Deciding whether an unsynthesised claim extends or contradicts the current belief
 is the agent's call. `recall` marks the same facts on each entry (`current`,
 `unsynthesised`, `open`), and a `current` that is also `open` is held open, not the
-belief.
+belief. `particulars open` lists every held tension across the workspace, longest
+held first.
 
 `synthesis create --method positions` requires `--concludes`: `true` when the synthesis
 reaches a judgement, `false` when the person keeps the tension and has chosen nothing.
@@ -405,8 +413,8 @@ correct writer is minting into.
 
 Implemented: the eight non-federation tools from the DKF spec plus `particular_merge`
 — as CLI verbs and as MCP tools (`serve --mcp`) — and `init`, `index`, `validate`,
-`topics`, `skill`, `workspace`, `publish`, and `serve --mcp --http` for hosted
-clients. Not yet: `feed_index`, signing, OAuth or scoped tokens over HTTP, and
+`topics`, `skill`, `workspace`, `publish`, `open`, `serve --mcp --http` for hosted
+clients, and read-only REST views (`serve --api`). Not yet: `feed_index`, signing, OAuth or scoped tokens over HTTP, and
 keeping a hosted workspace durable (committing and pushing it is the
 deployment's job).
 

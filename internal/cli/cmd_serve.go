@@ -12,7 +12,9 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
+	"github.com/nodelogicau/particulars-cli/internal/api"
 	pmcp "github.com/nodelogicau/particulars-cli/internal/mcp"
+	"github.com/nodelogicau/particulars-cli/internal/serve"
 	"github.com/nodelogicau/particulars-cli/internal/store"
 )
 
@@ -21,12 +23,12 @@ import (
 const EnvHTTPToken = "DKF_HTTP_TOKEN"
 
 func (a *app) serveCmd() *cobra.Command {
-	var useMCP bool
+	var useMCP, useAPI bool
 	var httpAddr, tokenFile string
 	var prov provenanceFlags
 	cmd := &cobra.Command{
-		Use:   "serve --mcp [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]",
-		Short: "Serve this workspace to an MCP client over stdio or HTTP",
+		Use:   "serve [--mcp] [--api] [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]",
+		Short: "Serve this workspace over MCP (stdio or HTTP) and read-only REST",
 		Long: `Runs a Model Context Protocol server bound to one workspace (resolved as every
 verb does: --workspace, $DKF_WORKSPACE, then dkf.yaml/.dkf discovery from the
 working directory; an explicit directory may hold a .dkf pointer instead of
@@ -45,16 +47,27 @@ flag value. With no token the server listens only on 127.0.0.1, ::1 or
 localhost, and refuses any other address. TLS is left to a proxy or platform
 in front of the server.
 
+With --api (which needs --http) the same listener also serves read-only REST
+views under /api/v1/ — recall, conflicts, resolve, lineage, unresolved, open,
+topics and status, each the same JSON as the matching command's --json — for
+a client that needs no model. GET /api/v1/openapi.json describes them. --api
+may be given with or without --mcp; given both, the app and the agent share
+one workspace and one write lock. The token guards /api/ as it guards /mcp.
+This REST API is a particulars extension, not part of the DKF specification.
+
 GET /healthz answers {"status":"ok","version":...} without the token, for
 readiness probes; every other path is 404. A session whose client sends no
 name gets source.harness "http". On SIGTERM or SIGINT the server stops
 accepting connections, lets calls in flight finish for up to 30 s, and exits 0.`,
 		Args: cobra.NoArgs,
 		RunE: a.run(func(cmd *cobra.Command, args []string) error {
-			if !useMCP {
-				return usageErr("serve requires --mcp")
+			if !useMCP && !useAPI {
+				return usageErr("serve needs --mcp or --api")
 			}
 			useHTTP := cmd.Flags().Changed("http")
+			if useAPI && !useHTTP {
+				return usageErr("--api needs --http")
+			}
 			if !useHTTP && cmd.Flags().Changed("http-token-file") {
 				return usageErr("--http-token-file needs --http")
 			}
@@ -64,7 +77,7 @@ accepting connections, lets calls in flight finish for up to 30 s, and exits 0.`
 				if token, err = httpToken(tokenFile); err != nil {
 					return err
 				}
-				loop, err := pmcp.IsLoopback(httpAddr)
+				loop, err := serve.IsLoopback(httpAddr)
 				if err != nil {
 					return usageErr("--http %q: want host:port (%v)", httpAddr, err)
 				}
@@ -82,12 +95,22 @@ accepting connections, lets calls in flight finish for up to 30 s, and exits 0.`
 			if rel, _, cerr := ws.Conventions(); cerr != nil {
 				fmt.Fprintf(os.Stderr, "warning: workspace.conventions %s: %v — omitted from instructions\n", rel, cerr)
 			}
-			srv := pmcp.New(pmcp.Options{Workspace: ws, Version: version, Author: prov.author, Harness: prov.harness, Model: prov.model, Remote: useHTTP})
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			if !useHTTP {
-				_, _ = os.Stderr.WriteString("particulars " + version + " serving " + res.Root + " over stdio (via " + res.Via + ")\n")
-				return srv.Run(ctx, &sdk.StdioTransport{})
+			opts := serve.Options{Version: version, Token: token}
+			var paths []string
+			if useMCP {
+				srv := pmcp.New(pmcp.Options{Workspace: ws, Version: version, Author: prov.author, Harness: prov.harness, Model: prov.model, Remote: useHTTP})
+				if !useHTTP {
+					_, _ = os.Stderr.WriteString("particulars " + version + " serving " + res.Root + " over stdio (via " + res.Via + ")\n")
+					return srv.Run(ctx, &sdk.StdioTransport{})
+				}
+				opts.MCP = srv.StreamableHandler(token)
+				paths = append(paths, "/mcp")
+			}
+			if useAPI {
+				opts.API = api.Handler(ws, version)
+				paths = append(paths, "/api/v1/")
 			}
 			ln, err := net.Listen("tcp", httpAddr)
 			if err != nil {
@@ -97,11 +120,12 @@ accepting connections, lets calls in flight finish for up to 30 s, and exits 0.`
 			if token == "" {
 				auth = "no token (loopback only)"
 			}
-			fmt.Fprintf(os.Stderr, "particulars %s serving %s over http at %s/mcp, %s (via %s)\n", version, res.Root, ln.Addr(), auth, res.Via)
-			return srv.RunHTTP(ctx, ln, token)
+			fmt.Fprintf(os.Stderr, "particulars %s serving %s over http at %s (%s), %s (via %s)\n", version, res.Root, ln.Addr(), strings.Join(paths, ", "), auth, res.Via)
+			return serve.Run(ctx, ln, opts)
 		}),
 	}
-	cmd.Flags().BoolVar(&useMCP, "mcp", false, "speak MCP (required)")
+	cmd.Flags().BoolVar(&useMCP, "mcp", false, "speak MCP")
+	cmd.Flags().BoolVar(&useAPI, "api", false, "serve the read-only REST views under /api/v1/ (needs --http)")
 	cmd.Flags().StringVar(&httpAddr, "http", "", "speak Streamable HTTP at host:port instead of stdio")
 	cmd.Flags().StringVar(&tokenFile, "http-token-file", "", "file holding the bearer token (else $"+EnvHTTPToken+")")
 	cmd.Flags().StringVar(&prov.author, "author", "", "default source.author (else $DKF_AUTHOR, then dkf.yaml)")
