@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.22.0 — held tensions, served over HTTP, and a bounded recall
 
 - **BREAKING: `workspace_status` is compact by default.** It used to list
   every unsynthesised claim id across all conflicts and every uncommitted
