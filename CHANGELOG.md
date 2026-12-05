@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- **BREAKING: `workspace_status` is compact by default.** It used to list
+  every unsynthesised claim id across all conflicts and every uncommitted
+  path, which reached 31 KB in a busy workspace. That output stayed in the
+  agent's context on every later step.
+  - **`conflicts`** is now a summary:
+    - the number of particulars in conflict;
+    - the total unsynthesised and stale counts;
+    - the 10 highest-priority particulars as
+      `{particular, label, current, unsynthesised, stale, open, priority}`,
+      with counts in place of id lists;
+    - `omitted`, the number of particulars beyond those 10.
+  - **`git.uncommitted`** is a count.
+  - **To migrate:** pass `detail: true` (MCP) or `?detail=true` (REST
+    `/api/v1/status`) to get the old shape back.
+
+- **`recall --entry-limit N`**, MCP `entry_limit` and REST `entry_limit` cap
+  the entries each particular returns. This implements DKF
+  `recall-entry-limit` (nodelogicau/particulars#38).
+  - **Order:** the cap keeps the current synthesis, then unsynthesised
+    entries, then (with `--query`) matching ones, most recent first. Kept
+    entries are returned in lineage order.
+  - **`omitted`:** each particular reports how many entries the cap removed.
+  - **No default cap:** the spec forbids one, so the skill and the
+    `knowledge_recall` description ask agents to pass `entry_limit 5`. In
+    one particular measured, that took recall from 73 entries (82 KB) to
+    the belief and what disputes it.
+  - **Refused** with a usage error: a cap below 1, a cap on recall that is
+    neither by particular nor by query, and a cap together with `--limit`
+    on a particular.
+
 - **Read-only REST views: `serve --api --http`.** An app that needs no model
   can read a workspace over plain `GET` under `/api/v1/`. The views are recall
   (by particular, query, topic or author), conflicts, resolve, lineage,

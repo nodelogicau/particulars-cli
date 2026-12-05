@@ -11,15 +11,16 @@ import (
 	"github.com/nodelogicau/particulars-cli/internal/dkf"
 	"github.com/nodelogicau/particulars-cli/internal/query"
 	"github.com/nodelogicau/particulars-cli/internal/store"
+	"github.com/nodelogicau/particulars-cli/internal/view"
 )
 
 func (a *app) recallCmd() *cobra.Command {
 	var includeRetracted bool
-	var limit int
+	var limit, entryLimit int
 	var scope, author, queryText string
 	var topics []string
 	cmd := &cobra.Command{
-		Use:   "recall [<particular> | --query <text>] [--author <who>] [--topic <t>]... [--scope <s>] [--include-retracted] [--limit <n>]",
+		Use:   "recall [<particular> | --query <text>] [--author <who>] [--topic <t>]... [--scope <s>] [--include-retracted] [--limit <n> | --entry-limit <n>]",
 		Short: "Retrieve claims and syntheses in lineage order",
 		Long: `Returns claims and syntheses about a particular (by id, uri, label, or alias)
 and/or carrying every given --topic, oldest first so that inputs precede the
@@ -32,7 +33,13 @@ any of its words (punctuation and spaces at the edges trimmed, case folded),
 then recalls each as above. Results are grouped per particular with how it
 was resolved (label, alias, lexical), exact names first, longest first;
 content matches are marked. With --query, --limit counts particulars
-(default 10).`,
+(default 10).
+
+--entry-limit <n> caps the entries each particular returns, keeping the
+current synthesis first, then unsynthesised entries, then (with --query)
+matching ones, most recent first, and reports how many it omitted. Use it
+for the belief and what disputes it without the whole history. Unlike
+--limit on a particular, it never cuts the current synthesis.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: a.run(func(cmd *cobra.Command, args []string) error {
 			querying := cmd.Flags().Changed("query")
@@ -42,6 +49,13 @@ content matches are marked. With --query, --limit counts particulars
 			if len(args) == 0 && len(topics) == 0 && author == "" && !querying {
 				return usageErr("pass a particular, --query, one or more --topic, --author, or a combination")
 			}
+			var capN *int
+			if cmd.Flags().Changed("entry-limit") {
+				capN = &entryLimit
+			}
+			if err := view.CheckEntryLimit(capN, len(args) == 1, querying, limit); err != nil {
+				return err
+			}
 			ws, err := a.openWorkspace()
 			if err != nil {
 				return err
@@ -50,7 +64,7 @@ content matches are marked. With --query, --limit counts particulars
 			if err != nil {
 				return err
 			}
-			opts := query.RecallOptions{Topics: topics, IncludeRetracted: includeRetracted, Limit: limit}
+			opts := query.RecallOptions{Topics: topics, IncludeRetracted: includeRetracted, Limit: limit, EntryLimit: entryLimit}
 			var subjectLabel string
 			if len(args) == 1 {
 				p, err := resolveSubject(g, args[0])
@@ -88,6 +102,7 @@ content matches are marked. With --query, --limit counts particulars
 				}
 				out["open"] = query.OpenEntries(entries)
 			}
+			entries = view.CapRecall(out, entries, capN)
 			return a.emit(out, func(w io.Writer) {
 				if len(entries) == 0 {
 					fmt.Fprintln(w, "(nothing recalled)")
@@ -97,11 +112,15 @@ content matches are marked. With --query, --limit counts particulars
 					fmt.Fprintf(w, "%s (%s): %s\n", subjectLabel, opts.Subject, plural(len(entries), "entry"))
 				}
 				printEntries(w, entries, opts.Subject)
+				if o, ok := out["omitted"]; ok && o.(int) > 0 {
+					fmt.Fprintf(w, "(+%d entries omitted; raise --entry-limit)\n", o)
+				}
 			})
 		}),
 	}
 	cmd.Flags().BoolVar(&includeRetracted, "include-retracted", false, "include retracted claims and syntheses")
 	cmd.Flags().IntVar(&limit, "limit", 0, "keep only the most recent N entries (with --query: the first N particulars, default 10)")
+	cmd.Flags().IntVar(&entryLimit, "entry-limit", 0, "cap the entries each particular returns, keeping current, then unsynthesised, then matched, most recent first; reports omitted")
 	cmd.Flags().StringVar(&scope, "scope", "", "only entries with this scope")
 	cmd.Flags().StringVar(&author, "author", "", "only entries asserted by or reported from this particular (id, uri, label, or alias)")
 	cmd.Flags().StringArrayVar(&topics, "topic", nil, "only entries carrying this topic (repeatable; all must match)")
@@ -126,6 +145,9 @@ func (a *app) recallByQuery(g *store.Graph, text string, opts query.RecallOption
 			}
 			fmt.Fprintf(w, "%s (%s) [%s]: %s\n", p.Label, p.Particular, p.Resolution, plural(len(p.Entries), "entry"))
 			printEntries(w, p.Entries, p.Particular)
+			if p.Omitted != nil && *p.Omitted > 0 {
+				fmt.Fprintf(w, "(+%d entries omitted; raise --entry-limit)\n", *p.Omitted)
+			}
 		}
 		if res.Omitted > 0 {
 			fmt.Fprintf(w, "(+%d more; raise --limit)\n", res.Omitted)

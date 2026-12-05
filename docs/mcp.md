@@ -269,7 +269,7 @@ parameters accept an id, URI, label, or alias):
 | `claim_assert` | `particular_id`, `content`, `evidential`, `source?`, `context?`, `confidence?`, `scope?`, `topics[]?`, `timestamp?`, `document?`, `quote?`, `hash?`, `document_author?` | `{claim, path}` |
 | `claim_retract` | `claim_id`, `reason`, `source?`, `superseded_by?` | `{id, type, retracted}` |
 | `synthesis_create` | `particular_id`, `content`, `inputs[{id, role, weight?}]`, `unresolved`, `source?`, `method?`, `context?`, `confidence?`, `timestamp?`, and the top-level shorthand below | `{synthesis, path, warnings}` |
-| `knowledge_recall` | `particular_id?` (or `query?`), `author?`, `topics[]?`, `scope?`, `include_retracted?`, `limit?` | `{entries, count, subject?, class?, author?}`; author-filtered entries carry `relations` (`asserted`/`reported`) |
+| `knowledge_recall` | `particular_id?` (or `query?`), `author?`, `topics[]?`, `scope?`, `include_retracted?`, `limit?`, `entry_limit?` | `{entries, count, subject?, class?, author?, omitted?}`; author-filtered entries carry `relations` (`asserted`/`reported`); `entry_limit` keeps current, then unsynthesised, then matched entries per particular and reports `omitted` |
 | `conflict_detect` | `particular_id` **or** `claim_ids[]` | `{reports, count}` / a report for the set |
 | `lineage_trace` | `claim_id`, `depth?` | provenance tree |
 
@@ -280,7 +280,7 @@ particulars extensions (not part of the DKF tool set):
 | `topics_list` | `{topics: [{topic, assertions, particulars}], count}` |
 | `unresolved_list` | `{entries: [{particular, label, uri, members?, synthesis, timestamp, unresolved, unsynthesised}], count}` — each current synthesis's `unresolved`, oldest first; `particular_id?`, `scope?`, `include_none?` |
 | `open_list` | `{entries: [{particular, label, uri, members?, synthesis, timestamp, current, inputs, unresolved}], count}` — the tensions held open, longest held first; `particular_id?`, `scope?` |
-| `workspace_status` | root, id, base-uri, counts, `validate` summary, conflict reports, and — inside a git checkout — `git.uncommitted` file paths (read-only) |
+| `workspace_status` | `detail?`: root, id, base-uri, counts, `validate` summary, conflicts, and — inside a git checkout — `git.uncommitted` (read-only). Compact by default: conflicts as totals plus the 10 highest-priority particulars with counts (`omitted` counts the rest), `uncommitted` as a count; `detail: true` gives the full reports and paths |
 
 `source` is `{author?, harness?, model?, document?, quote?, hash?, document_author?}`; `context` is `{scope?, topics[]?}`.
 `author` is a particular reference — id, URI, or name; a defined particular is
@@ -333,7 +333,8 @@ unsubstituted value is reported as such instead of "no dkf.yaml in ${…}".
 ## Reviewing what a Desktop conversation wrote
 
 The server never runs git. Files accumulate in the workspace folder; if that
-folder is a git checkout, `workspace_status` lists what is uncommitted so the
+folder is a git checkout, `workspace_status` counts what is uncommitted (and
+lists it with `detail: true`) so the
 assistant can tell you "seven claims await review". Committing, branching, and
 opening the pull request remain yours — see
 [review-workflow.md](review-workflow.md). A hosted, database-backed server that

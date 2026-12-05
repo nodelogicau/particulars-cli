@@ -5,10 +5,10 @@ license: MIT
 compatibility: Requires the `particulars` binary on PATH and a DKF workspace (a directory containing dkf.yaml). Shell access required.
 metadata:
   author: nodelogicau
-  version: "dev"
+  version: "0.21.0"
   format: dkf/0.1
 ---
-<!-- installed by particulars dev; regenerate with: particulars skill install -->
+<!-- installed by particulars 0.21.0; regenerate with: particulars skill install -->
 
 You are the author of a knowledge base that humans review through git pull
 requests. `particulars` stores what you learn as YAML files; you do the
@@ -40,7 +40,7 @@ Every time you are about to rely on or record knowledge about some thing X:
 
 ```
 particulars particular resolve "X" --json        # does X exist? (exit 3 = no)
-particulars recall "X" --json                    # what is already believed?
+particulars recall "X" --entry-limit 5 --json   # what is believed, and what disputes it?
 particulars conflicts "X" --json                 # what has not been reconciled?
 particulars unresolved "X" --json                # what does the current belief admit is open?
       │
@@ -54,6 +54,14 @@ Recall **before** you assert. Duplicated or contradicted claims are not errors �
 contradiction is signal in this format — but an unreconciled pile is noise for
 the reviewer. If what you learned extends or contradicts a `current` synthesis,
 prefer a new synthesis over another loose claim.
+
+Pass `--entry-limit 5` routinely: it keeps the `current` synthesis first, then
+unsynthesised entries, then (by `--query`) matching ones, and reports how many
+it `omitted`, so you see the belief and what disputes it without the whole
+history. Recall without it (or use `lineage`) when you need the history, and
+before you synthesise when `omitted` may be hiding unsynthesised entries.
+Prefer it to `--limit` on a particular, which keeps the most recent N and can
+cut the current synthesis.
 
 ## Setup
 
@@ -98,8 +106,8 @@ modifier inside double quotes too, so `"$id:thesis"` silently becomes
 | Record a fact | `particulars claim assert --subject "<thing>" --content "<statement>" --evidential observed\|inferred\|held --document <evidence> [--document-author <who>] [--basis <id>]... [--topic <t>]... [--confidence 0..1] [--scope personal\|organisation\|public] --json` |
 | Multi-line content | add `--content-file -` and pipe the text on stdin (instead of `--content`) |
 | Reconcile | `particulars synthesis create --subject "<thing>" --input <id>:thesis --input <id>:antithesis [--input <id>:thesis:qualifying] [--method positions --concludes true\|false] --unresolved "<what remains open>" --content "<resolution with reasoning>" --json` → `{synthesis, settles}` |
-| What is believed | `particulars recall "<thing>" [--topic <t>]... [--scope <s>] [--limit <n>] --json` → `{entries: [...], open}`, oldest first, `current: true` on the live synthesis, `open: true` on a tension held open |
-| Search by words | `particulars recall --query "<words or question>" [--limit <n>] --json` → `{particulars: [{particular, resolution, entries}], omitted}`; use when you don't know the thing's name — it matches labels, aliases, and content (any word), exact names first, matching entries `matched: true`, 10 particulars unless `--limit`. Prefer `recall "<thing>"` when you know the name |
+| What is believed | `particulars recall "<thing>" --entry-limit 5 [--topic <t>]... [--scope <s>] --json` → `{entries: [...], open, omitted}`, oldest first, `current: true` on the live synthesis, `open: true` on a tension held open |
+| Search by words | `particulars recall --query "<words or question>" --entry-limit 5 [--limit <n>] --json` → `{particulars: [{particular, resolution, entries, omitted}], omitted}`; use when you don't know the thing's name — it matches labels, aliases, and content (any word), exact names first, matching entries `matched: true`, 10 particulars unless `--limit`. Prefer `recall "<thing>"` when you know the name |
 | Who said what | `particulars recall --author <who> --json` — everything that particular asserted (`relations: [asserted]`) or is reported for (`[reported]`); combinable with a subject |
 | Across things | `particulars recall --topic <t> --json` |
 | What the workspace already uses | `particulars register --json` → `{particulars: [...], topics: [...]}`; read once before choosing a subject or a tag |

@@ -2,6 +2,7 @@ package query
 
 import (
 	"sort"
+	"time"
 
 	"github.com/nodelogicau/particulars-cli/internal/dkf"
 	"github.com/nodelogicau/particulars-cli/internal/store"
@@ -14,6 +15,10 @@ type RecallOptions struct {
 	Scope            dkf.Scope // "" means any
 	IncludeRetracted bool
 	Limit            int // keep the most recent N in lineage order; <=0 means all
+	// EntryLimit caps the entries each particular returns in recall by
+	// query (see CapEntries); <=0 means no cap. Recall by particular
+	// applies the cap itself, after Recall, so Recall ignores it.
+	EntryLimit int
 	// Author restricts to objects asserted by or reported from this
 	// particular's merge class (a resolved particular id). Each returned
 	// entry then carries Relations.
@@ -50,13 +55,16 @@ type Entry struct {
 	Open bool `json:"open,omitempty"`
 	// Matched marks, in recall by query, an object whose content matched.
 	Matched bool `json:"matched,omitempty"`
+
+	// at is the parsed timestamp, for ordering within a cap tier.
+	at time.Time
 }
 
 func entryFor(g *store.Graph, a dkf.Assertion) Entry {
 	ctx := a.GetContext()
 	e := Entry{
 		ID: a.ObjectID(), Type: a.ObjectType(), Subject: a.SubjectID(), Content: a.GetContent(), Source: a.GetSource(),
-		Timestamp: dkf.FormatTime(a.GetTimestamp()), Confidence: a.GetConfidence(),
+		Timestamp: dkf.FormatTime(a.GetTimestamp()), at: a.GetTimestamp(), Confidence: a.GetConfidence(),
 		Scope: g.EffectiveScope(a.ObjectID()), Topics: ctx.Topics, Retracted: a.GetRetracted() != nil,
 	}
 	if c, ok := a.(*dkf.Claim); ok {

@@ -73,6 +73,15 @@ func (c *call) str(name string) string { return c.q.Get(name) }
 func (c *call) on(name string) bool    { return c.q.Get(name) == "true" }
 func (c *call) num(name string) int    { n, _ := strconv.Atoi(c.q.Get(name)); return n }
 
+// opt is an optional integer: nil when the parameter is absent.
+func (c *call) opt(name string) *int {
+	if !c.q.Has(name) {
+		return nil
+	}
+	n := c.num(name)
+	return &n
+}
+
 type route struct {
 	pattern string
 	params  []param
@@ -84,6 +93,7 @@ var (
 	topic            = param{name: "topic", repeat: true}
 	includeRetracted = param{name: "include_retracted", kind: boolean}
 	limit            = param{name: "limit", kind: integer}
+	entryLimit       = param{name: "entry_limit", kind: integer}
 	particular       = param{name: "particular"}
 	author           = param{name: "author"}
 )
@@ -101,9 +111,9 @@ func graphView(fn func(*call, *store.Graph) (view.Result, error)) func(*call) (v
 
 // routes is the API: every route here is in openapi.json and nothing else is.
 var routes = []route{
-	{"/api/v1/particulars/{ref}", []param{author, scope, topic, includeRetracted, limit}, graphView(func(c *call, g *store.Graph) (view.Result, error) {
+	{"/api/v1/particulars/{ref}", []param{author, scope, topic, includeRetracted, limit, entryLimit}, graphView(func(c *call, g *store.Graph) (view.Result, error) {
 		return view.Recall(g, view.RecallParams{Particular: c.path("ref"), Author: c.str("author"), Scope: c.str("scope"),
-			Topics: c.q["topic"], IncludeRetracted: c.on("include_retracted"), Limit: c.num("limit")})
+			Topics: c.q["topic"], IncludeRetracted: c.on("include_retracted"), Limit: c.num("limit"), EntryLimit: c.opt("entry_limit")})
 	})},
 	{"/api/v1/particulars/{ref}/conflicts", nil, graphView(func(c *call, g *store.Graph) (view.Result, error) {
 		return view.Conflicts(g, view.ConflictParams{Particular: c.path("ref")})
@@ -111,9 +121,9 @@ var routes = []route{
 	{"/api/v1/conflicts", nil, graphView(func(c *call, g *store.Graph) (view.Result, error) {
 		return view.Conflicts(g, view.ConflictParams{})
 	})},
-	{"/api/v1/recall", []param{{name: "query"}, topic, author, scope, includeRetracted, limit}, func(c *call) (view.Result, error) {
+	{"/api/v1/recall", []param{{name: "query"}, topic, author, scope, includeRetracted, limit, entryLimit}, func(c *call) (view.Result, error) {
 		p := view.RecallParams{Query: c.str("query"), Author: c.str("author"), Scope: c.str("scope"),
-			Topics: c.q["topic"], IncludeRetracted: c.on("include_retracted"), Limit: c.num("limit")}
+			Topics: c.q["topic"], IncludeRetracted: c.on("include_retracted"), Limit: c.num("limit"), EntryLimit: c.opt("entry_limit")}
 		if err := p.Check(); err != nil {
 			return view.Result{}, err
 		}
@@ -138,8 +148,8 @@ var routes = []route{
 	{"/api/v1/topics", []param{particular, scope, includeRetracted}, graphView(func(c *call, g *store.Graph) (view.Result, error) {
 		return view.Topics(g, view.TopicsParams{Particular: c.str("particular"), Scope: c.str("scope"), IncludeRetracted: c.on("include_retracted")})
 	})},
-	{"/api/v1/status", nil, func(c *call) (view.Result, error) {
-		res, err := view.Status(c.ctx, c.ws)
+	{"/api/v1/status", []param{{name: "detail", kind: boolean}}, func(c *call) (view.Result, error) {
+		res, err := view.Status(c.ctx, c.ws, c.on("detail"))
 		if err != nil {
 			return view.Result{}, loadError{err}
 		}

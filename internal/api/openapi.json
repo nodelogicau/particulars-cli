@@ -115,6 +115,16 @@
               "type": "integer",
               "minimum": 0
             }
+          },
+          {
+            "name": "entry_limit",
+            "in": "query",
+            "required": false,
+            "description": "Cap the entries each particular returns: current, then unsynthesised, then (with query) matched, most recent first; the result reports omitted. With a particular or query only, not with limit on a particular",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
           }
         ]
       }
@@ -307,6 +317,16 @@
             "schema": {
               "type": "integer",
               "minimum": 0
+            }
+          },
+          {
+            "name": "entry_limit",
+            "in": "query",
+            "required": false,
+            "description": "Cap the entries each particular returns: current, then unsynthesised, then (with query) matched, most recent first; the result reports omitted. With a particular or query only, not with limit on a particular",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
             }
           }
         ]
@@ -630,7 +650,7 @@
         "summary": "Workspace status",
         "responses": {
           "200": {
-            "description": "The same JSON value as `the workspace_status MCP tool`.",
+            "description": "The same JSON value as the workspace_status MCP tool with the same detail: by default conflicts is a summary (totals, the 10 highest-priority particulars with counts, omitted) and git.uncommitted a count; with detail=true, the full conflict reports and paths.",
             "headers": {
               "ETag": {
                 "$ref": "#/components/headers/ETag"
@@ -659,7 +679,18 @@
           "500": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "detail",
+            "in": "query",
+            "required": false,
+            "description": "Return the full conflict reports and uncommitted paths instead of the compact summary",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ]
       }
     },
     "/api/v1/openapi.json": {
@@ -668,7 +699,7 @@
         "summary": "This document",
         "responses": {
           "200": {
-            "description": "The same JSON value as `\u2014`.",
+            "description": "The same JSON value as `—`.",
             "headers": {
               "ETag": {
                 "$ref": "#/components/headers/ETag"

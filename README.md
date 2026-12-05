@@ -203,7 +203,7 @@ pushed by a workflow when a knowledge pull request is merged. See
 | `retract <id> --reason R [--superseded-by id]` | Append a retraction block to a claim, synthesis, or merge (`claim retract` is an alias) |
 | `particular merge <a> <b> [--reason R]` | Declare two URIs the same particular; writes `merges/mrg_….yaml` |
 | `synthesis create --subject P --input id:role[:weight]… --unresolved U [--method M] [--concludes true\|false] […]` | Record a synthesis the agent has reasoned; a `positions` synthesis says whether it concludes, and the result names any held-open synthesis it `settles` |
-| `recall [P] [--author W] [--topic T]… [--scope S] [--include-retracted] [--limit N]` | Claims and syntheses in lineage order; current synthesis marked. `--author` returns what a particular asserted or is reported for, labelled `relations` |
+| `recall [P] [--author W] [--topic T]… [--scope S] [--include-retracted] [--limit N \| --entry-limit N]` | Claims and syntheses in lineage order; current synthesis marked. `--author` returns what a particular asserted or is reported for, labelled `relations`. `--entry-limit` caps each particular's entries, keeping the current synthesis, then unsynthesised entries, then (with `--query`) matching ones, and reports `omitted` |
 | `topics [P] [--scope S] [--include-retracted]` | Topics in use, with assertion and particular counts |
 | `lineage <id> [--depth N]` | Provenance tree of a claim or synthesis: synthesis `inputs` by role and inferred claims' `basis`, each object expanded once (`repeated: true` thereafter) |
 | `conflicts [P] [--fail-on-conflicts]` | Unsynthesised claims and stale syntheses per particular, with the tensions held `open` |
