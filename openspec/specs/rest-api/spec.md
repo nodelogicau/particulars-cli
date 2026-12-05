@@ -16,6 +16,7 @@ With `serve --api --http <addr>`, the server SHALL serve the following `GET` vie
 | `/api/v1/objects/{id}/lineage` | `depth` | `lineage <id> --json` |
 | `/api/v1/unresolved` | `particular`, `scope`, `include_none` | `unresolved … --json` |
 | `/api/v1/open` | `particular`, `scope` | `open … --json` |
+| `/api/v1/find` | `query` (required), `particular`, `limit`, `scope`, `author`, `include_retracted` | `find <query> … --json` |
 | `/api/v1/topics` | `particular`, `scope`, `include_retracted` | `topics … --json` |
 | `/api/v1/status` | `detail` | the `workspace_status` result with the same `detail` |
 
@@ -52,6 +53,14 @@ With `serve --api --http <addr>`, the server SHALL serve the following `GET` vie
 #### Scenario: Status is compact unless detail is asked for
 - **WHEN** `GET /api/v1/status` and `GET /api/v1/status?detail=true` are requested
 - **THEN** the first body equals `workspace_status` without `detail`, and the second equals `workspace_status{detail: true}`
+
+#### Scenario: Find over REST equals the CLI
+- **WHEN** `GET /api/v1/find?query=latency&limit=5` is requested
+- **THEN** the body parses to the same value as `particulars find latency --limit 5 --json`
+
+#### Scenario: Find needs a query
+- **WHEN** `GET /api/v1/find` is requested with no `query`
+- **THEN** the response is 400 with `error.code: "usage"`
 
 ### Requirement: Views are deterministic and cacheable
 Two requests for the same view and parameters, against an unchanged workspace, SHALL return identical bodies. Every successful response SHALL carry a strong `ETag` derived from a hash of its body, and `Cache-Control: no-cache`. A request whose `If-None-Match` matches the current `ETag` SHALL get 304 with no body. `HEAD` SHALL return the headers `GET` would, with no body.

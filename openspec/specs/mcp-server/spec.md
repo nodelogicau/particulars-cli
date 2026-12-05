@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The Model Context Protocol front-end, over stdio or Streamable HTTP: one server bound to one workspace, the DKF specification's tool surface plus labelled extensions (`topics_list`, `workspace_status`, `unresolved_list`, `open_list`), results identical to the CLI's `--json`, error mapping, provenance defaulted from the client handshake, instructions and prompt delivery, and write serialisation.
+The Model Context Protocol front-end, over stdio or Streamable HTTP: one server bound to one workspace, the DKF specification's tool surface plus labelled extensions (`topics_list`, `workspace_status`, `unresolved_list`, `open_list`, `claim_find`), results identical to the CLI's `--json`, error mapping, provenance defaulted from the client handshake, instructions and prompt delivery, and write serialisation.
 ## Requirements
 ### Requirement: MCP server bound to one workspace
 `particulars serve [--mcp] [--api] [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]` SHALL run a server bound at startup to exactly one workspace, resolved as every verb resolves it: the flag, then `DKF_WORKSPACE`, then `dkf.yaml`/`.dkf` discovery from the working directory. With `--mcp` it SHALL speak the Model Context Protocol. With `--api` it SHALL serve the REST views that `rest-api` defines. Without `--http`, the server SHALL speak MCP over stdio, and SHALL write nothing to stdout except JSON-RPC. With `--http` it SHALL serve whichever of MCP and the REST views were requested on the one listener, as *HTTP transport* requires, and SHALL write nothing to stdout. Without a workspace it SHALL exit with code 5 and a message on stderr, before speaking any transport.
@@ -411,4 +411,17 @@ The server SHALL expose `open_list(particular_id?, scope?)` as a read-only tool 
 #### Scenario: Omitted is absent without the cap
 - **WHEN** a client calls `knowledge_recall{particular_id: "Project X"}`
 - **THEN** the result carries no `omitted`
+
+### Requirement: Find tool
+The server SHALL expose `claim_find(query, particular_id?, limit?, scope?, author?, include_retracted?)` as a read-only tool whose description begins with "(particulars extension, not part of the DKF tool set)". The description SHALL say it is the check to run before asserting. Its structured result SHALL equal `particulars find <query>` with the corresponding flags and `--json`, as `claim-find` defines it. Refusals SHALL be error results carrying the CLI's codes: `usage` for an empty query, a limit below 1 or an invalid scope, and `not_found` for an unknown particular or author.
+
+`knowledge_recall`'s description SHALL point to `claim_find` for checking whether a claim is already recorded.
+
+#### Scenario: Find over MCP equals the CLI
+- **WHEN** `claim_find{query: "latency", limit: 5}` is called
+- **THEN** its structured result equals `particulars find latency --limit 5 --json` over the same workspace state
+
+#### Scenario: Empty query
+- **WHEN** `claim_find{query: ""}` is called
+- **THEN** the result is an error result with code `usage`
 
