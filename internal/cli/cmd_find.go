@@ -65,18 +65,7 @@ of the DKF tool set.`,
 				if len(res.Entries) == 0 {
 					fmt.Fprintln(w, "no matching claims or syntheses")
 				}
-				for _, e := range res.Entries {
-					flags := ""
-					for _, f := range []struct {
-						on   bool
-						name string
-					}{{e.Current, "current"}, {e.Unsynthesised, "unsynthesised"}, {e.Open, "open"}} {
-						if f.on {
-							flags += " [" + f.name + "]"
-						}
-					}
-					fmt.Fprintf(w, "%s  %s%s\n  %s\n", e.ID, e.Label, flags, e.Excerpt)
-				}
+				printFound(w, res.Entries)
 				if res.Omitted > 0 {
 					fmt.Fprintf(w, "(+%d more matching; raise --limit)\n", res.Omitted)
 				}
@@ -89,4 +78,21 @@ of the DKF tool set.`,
 	cmd.Flags().StringVar(&author, "author", "", "only entries asserted by or reported from this particular (id, uri, label, or alias)")
 	cmd.Flags().BoolVar(&includeRetracted, "include-retracted", false, "include retracted claims and syntheses")
 	return cmd
+}
+
+// printFound writes found entries one per line with their flags, then the
+// excerpt: the text form find and claim assert --unless-found share.
+func printFound(w io.Writer, entries []query.FoundEntry) {
+	for _, e := range entries {
+		flags := ""
+		for _, f := range []struct {
+			on   bool
+			name string
+		}{{e.Current, "current"}, {e.Unsynthesised, "unsynthesised"}, {e.Open, "open"}} {
+			if f.on {
+				flags += " [" + f.name + "]"
+			}
+		}
+		fmt.Fprintf(w, "%s  %s%s\n  %s\n", e.ID, e.Label, flags, e.Excerpt)
+	}
 }

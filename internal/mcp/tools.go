@@ -29,7 +29,7 @@ func (s *Server) registerTools() {
 		Description: "Declare that two URIs denote the same particular. Writes a merge record; nothing is rewritten. Merged particulars form one class for knowledge_recall and conflict_detect. Undo with claim_retract on the merge id."},
 		s.particularMerge)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "claim_assert", InputSchema: withSource[assertIn](), Annotations: additive,
-		Description: "Record one falsifiable statement about a particular, with evidence in source.document and calibrated confidence. The statement is about the thing in the world; what you read goes in source.document (who produced it in document.author) — content that names an article or URL is a citation, not a claim. Check first (claim_find) so you extend or reconcile rather than duplicate. An inferred claim names what it was inferred from in basis — a rule of thumb lists its instances. Claims are immutable; correct them with claim_retract + a new claim, or a synthesis."},
+		Description: "Record one falsifiable statement about a particular, with evidence in source.document and calibrated confidence. The statement is about the thing in the world; what you read goes in source.document (who produced it in document.author) — content that names an article or URL is a citation, not a claim. Check first so you extend or reconcile rather than duplicate: claim_assert_new does the check and the write in one call; use claim_assert after claim_find, or to write despite a match. An inferred claim names what it was inferred from in basis — a rule of thumb lists its instances. Claims are immutable; correct them with claim_retract + a new claim, or a synthesis."},
 		s.claimAssert)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "claim_retract", InputSchema: withSource[retractIn](), Annotations: additive,
 		Description: "Append a retracted block (reason, source, optional superseded_by) to a claim, synthesis, merge, or promotion record. Retracting a promotion returns the objects it covered to the scope they would have had without it. Never deletes; provenance is preserved. Syntheses that cite a retracted input become stale until re-synthesised."},
@@ -56,8 +56,11 @@ func (s *Server) registerTools() {
 		Description: "(particulars extension, not part of the DKF tool set) What each current synthesis admits it could not settle, oldest first — the open questions of the current belief, with the number of unsynthesised assertions in each class so you can see where a question may already have new evidence. Entries saying \"None identified\" are hidden unless include_none."},
 		s.unresolvedList)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "claim_find", Annotations: readOnly,
-		Description: "(particulars extension, not part of the DKF tool set) The check to run before asserting: have I already recorded this? Returns only the claims and syntheses whose content contains the query or any of its words (matched as knowledge_recall's query matches), compact — id, subject and label, current/unsynthesised/open flags, topics, timestamp, and a 200-character excerpt centred on the match, without source, basis, inputs, or unresolved. Whole-query matches first, then entries containing the query's rarer words (words that most matches contain count for little), then most recent; limit (default 5) keeps the first N and omitted counts the rest. particulars lists the particulars the query names exactly. Pass the distinctive words of what you are about to write, not a question. Use knowledge_recall for what is believed about a thing."},
+		Description: "(particulars extension, not part of the DKF tool set) The check to run before asserting: have I already recorded this? Returns only the claims and syntheses whose content contains the query or any of its words (matched as knowledge_recall's query matches), compact — id, subject and label, current/unsynthesised/open flags, topics, timestamp, and a 200-character excerpt centred on the match, without source, basis, inputs, or unresolved. Whole-query matches first, then entries containing the query's rarer words (words that most matches contain count for little), then most recent; limit (default 5) keeps the first N and omitted counts the rest. particulars lists the particulars the query names exactly. Pass the distinctive words of what you are about to write, not a question. Use knowledge_recall for what is believed about a thing. To check and assert in one call, use claim_assert_new."},
 		s.claimFind)
+	sdk.AddTool(s.srv, &sdk.Tool{Name: "claim_assert_new", InputSchema: withSource[assertNewIn](), Annotations: additive,
+		Description: "(particulars extension, not part of the DKF tool set) claim_assert in one call with its check: asserts the claim unless an unretracted entry on the same particular (or one merged with it), by any author, already contains every word of unless_found. Then nothing is written, and the result is asserted: false with found: those entries, compact as claim_find returns them, at most 5 — not an error. Otherwise the claim is written exactly as claim_assert writes it, and the result is claim_assert's with asserted: true. Pass in unless_found the two or three distinctive words of the claim. When something is found, read it: skip, reconcile with a synthesis, or, if it is not the same fact, write anyway with claim_assert. Takes every claim_assert input."},
+		s.claimAssertNew)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "open_list", Annotations: readOnly,
 		Description: "(particulars extension, not part of the DKF tool set) The tensions held open, longest held first: every positions synthesis with concludes: false in the lineage of its particular's current synthesis that no concluding synthesis has settled. Each entry names its inputs (the positions held), its unresolved text, and whether it is the particular's current synthesis. Use it to revisit held tensions; settling one is a judgement for the person, not a default."},
 		s.openList)
@@ -378,7 +381,27 @@ func mergeDocuments(top, nested documentIn) (documentIn, error) {
 	return merged, nil
 }
 
+// assertNewIn is claim_assert's input plus the words that, all present in
+// an entry on the subject, mean the claim is already recorded.
+type assertNewIn struct {
+	assertIn
+	UnlessFound string `json:"unless_found" jsonschema:"the claim's distinctive words (required): when an entry on the subject already contains every one, nothing is written"`
+}
+
 func (s *Server) claimAssert(ctx context.Context, req *sdk.CallToolRequest, in assertIn) (*sdk.CallToolResult, any, error) {
+	return s.assert(req, in, nil)
+}
+
+func (s *Server) claimAssertNew(ctx context.Context, req *sdk.CallToolRequest, in assertNewIn) (*sdk.CallToolResult, any, error) {
+	if strings.TrimSpace(in.UnlessFound) == "" {
+		return errResult(apperr.Usage("unless_found needs the claim's distinctive words")), nil, nil
+	}
+	return s.assert(req, in.assertIn, &in.UnlessFound)
+}
+
+// assert writes a claim; with unlessFound it first looks, under the same
+// lock, for an entry that already says it, and writes nothing if one does.
+func (s *Server) assert(req *sdk.CallToolRequest, in assertIn, unlessFound *string) (*sdk.CallToolResult, any, error) {
 	if !dkf.ValidEvidential(dkf.Evidential(in.Evidential)) {
 		if in.Evidential == "" {
 			return errResult(apperr.Usage("evidential is required and has no default: observed (someone or something looked), inferred (reasoning from other claims), or held (nothing external backs it; it is a position)")), nil, nil
@@ -430,6 +453,18 @@ func (s *Server) claimAssert(ctx context.Context, req *sdk.CallToolRequest, in a
 	if len(in.Basis) > 0 {
 		basis = in.Basis
 	}
+	// Every input check has run: only now is anything looked up, so a bad
+	// input fails the same way whether or not it is recorded.
+	if unlessFound != nil {
+		if found := query.FindRecorded(g, p.ID, *unlessFound); found.Count > 0 {
+			n, what := found.Count+found.Omitted, "entries about %s already contain"
+			if n == 1 {
+				what = "entry about %s already contains"
+			}
+			return okResult(fmt.Sprintf("Not asserted: %d "+what+" every word of %q", n, p.Label, *unlessFound)),
+				map[string]any{"asserted": false, "found": found}, nil
+		}
+	}
 	c := &dkf.Claim{ID: dkf.NewID(dkf.TypeClaim), Subject: p.ID, Content: in.Content, Source: src, Context: dkf.Context{Scope: sc, Topics: topics}, Timestamp: ts, Evidential: dkf.Evidential(in.Evidential), Basis: basis, Confidence: conf}
 	if err := s.ws.Create(c); err != nil {
 		return errResult(err), nil, nil
@@ -438,6 +473,9 @@ func (s *Server) claimAssert(ctx context.Context, req *sdk.CallToolRequest, in a
 		return errResult(err), nil, nil
 	}
 	out := map[string]any{"claim": c, "path": s.rel(c.ID)}
+	if unlessFound != nil {
+		out["asserted"] = true
+	}
 	if w := query.QuoteAbsentLocally(s.ws, src.Document); w != "" {
 		warnings = append(warnings, w)
 	}

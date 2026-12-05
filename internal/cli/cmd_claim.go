@@ -21,16 +21,30 @@ func (a *app) claimCmd() *cobra.Command {
 }
 
 func (a *app) claimAssertCmd() *cobra.Command {
-	var subject, content, contentFile, evidential, scope, confidence, timestamp string
+	var subject, content, contentFile, evidential, scope, confidence, timestamp, unlessFound string
 	var topics, basis []string
 	var prov provenanceFlags
 	cmd := &cobra.Command{
 		Use:   "assert --subject <particular> (--content <text> | --content-file <path|->) [flags]",
 		Short: "Record a new claim about a particular",
-		Args:  cobra.NoArgs,
+		Long: `Records one falsifiable statement about a particular.
+
+--unless-found "<words>" checks and asserts in one step: when an unretracted
+entry on the subject, or on a particular merged with it, already contains
+every one of the words (any author, any scope), nothing is written and the
+command exits 0 with {"asserted": false, "found": {...}}, the found entries
+compact and in find order, at most 5. Otherwise the claim is written and the
+output carries "asserted": true. Pass the claim's distinctive words; to
+write despite a match, assert without the flag. A particulars extension:
+claim_assert_new over MCP.`,
+		Args: cobra.NoArgs,
 		RunE: a.run(func(cmd *cobra.Command, args []string) error {
 			if strings.TrimSpace(subject) == "" {
 				return usageErr("--subject is required")
+			}
+			checking := cmd.Flags().Changed("unless-found")
+			if checking && strings.TrimSpace(unlessFound) == "" {
+				return usageErr("--unless-found needs the claim's distinctive words")
 			}
 			text, err := a.readContent(content, contentFile)
 			if err != nil {
@@ -97,6 +111,25 @@ func (a *app) claimAssertCmd() *cobra.Command {
 				Context: dkf.Context{Scope: sc, Topics: topics}, Timestamp: ts,
 				Evidential: dkf.Evidential(evidential), Basis: basis, Confidence: conf,
 			}
+			// Every input check has run: only now is anything looked up, so
+			// a bad input fails the same way whether or not it is recorded.
+			if checking {
+				if found := query.FindRecorded(g, p.ID, unlessFound); found.Count > 0 {
+					a.warnings = nil
+					return a.emit(map[string]any{"asserted": false, "found": found}, func(w io.Writer) {
+						n := found.Count + found.Omitted
+						verb := "contain"
+						if n == 1 {
+							verb = "contains"
+						}
+						fmt.Fprintf(w, "Not asserted: %s about %s already %s every word of %q\n", plural(n, "entry"), p.Label, verb, unlessFound)
+						printFound(w, found.Entries)
+						if found.Omitted > 0 {
+							fmt.Fprintf(w, "(+%d more)\n", found.Omitted)
+						}
+					})
+				}
+			}
 			if err := ws.Create(c); err != nil {
 				return err
 			}
@@ -113,7 +146,11 @@ func (a *app) claimAssertCmd() *cobra.Command {
 				}
 			}
 			path, _ := ws.Path(c.ID)
-			return a.emit(map[string]any{"claim": c, "path": ws.Rel(path)}, func(w io.Writer) {
+			out := map[string]any{"claim": c, "path": ws.Rel(path)}
+			if checking {
+				out["asserted"] = true
+			}
+			return a.emit(out, func(w io.Writer) {
 				fmt.Fprintf(w, "Asserted %s about %s (%s)\n  %s\n", c.ID, p.Label, p.ID, ws.Rel(path))
 			})
 		}),
@@ -136,5 +173,6 @@ func (a *app) claimAssertCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&topics, "topic", nil, "topic tag (repeatable)")
 	cmd.Flags().StringVar(&confidence, "confidence", "", "confidence in [0, 1]")
 	cmd.Flags().StringVar(&timestamp, "timestamp", "", "assertion time, RFC 3339 (default: now)")
+	cmd.Flags().StringVar(&unlessFound, "unless-found", "", "the claim's distinctive words: write nothing, and list what is recorded, if an unretracted entry on the subject (or a particular merged with it) contains every one (a particulars extension; claim_assert_new over MCP)")
 	return cmd
 }

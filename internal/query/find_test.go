@@ -241,3 +241,70 @@ func TestFindExcerptRarestTerm(t *testing.T) {
 		t.Fatalf("want a window around latency: %+v", r.Entries[0])
 	}
 }
+
+func recordedIDs(r Found) string {
+	var out []string
+	for _, e := range r.Entries {
+		out = append(out, e.ID)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestFindRecordedNeedsEveryWord(t *testing.T) {
+	f := newFixture(t)
+	p := f.particular("Project X")
+	f.claimAt(p.ID, "latency is high", day(0), dkf.ScopePersonal)
+	both := f.claimAt(p.ID, "each call through the Bridge adds latency", day(1), dkf.ScopePublic)
+	if r := FindRecorded(f.graph(), p.ID, "bridge latency"); recordedIDs(r) != both.ID || r.Count != 1 || r.Omitted != 0 || r.Query != "bridge latency" {
+		t.Fatalf("want only %s, got %+v", both.ID, r)
+	}
+	if r := FindRecorded(f.graph(), p.ID, "bridge latency jitter"); r.Count != 0 || len(r.Entries) != 0 || r.Entries == nil {
+		t.Fatalf("a partial match is not recorded, and entries is [] not null: %+v", r)
+	}
+	if r := FindRecorded(f.graph(), p.ID, "latency LATENCY bridge"); r.Count != 1 {
+		t.Errorf("duplicate words count once: %+v", r)
+	}
+}
+
+func TestFindRecordedFolds(t *testing.T) {
+	f := newFixture(t)
+	p := f.particular("P")
+	c := f.claim(p.ID, "die Straße ist gesperrt")
+	if r := FindRecorded(f.graph(), p.ID, "STRASSE gesperrt"); recordedIDs(r) != c.ID {
+		t.Fatalf("folding: %+v", r)
+	}
+}
+
+func TestFindRecordedScope(t *testing.T) {
+	f := newFixture(t)
+	x, y, xp := f.particular("Project X"), f.particular("Project Y"), f.particular("Project X Prime")
+	f.claim(y.ID, "bridge latency")
+	if r := FindRecorded(f.graph(), x.ID, "bridge latency"); r.Count != 0 {
+		t.Fatalf("another particular's entry must not count: %+v", r)
+	}
+	gone := f.claim(x.ID, "bridge latency, retracted")
+	f.retract(gone.ID)
+	if r := FindRecorded(f.graph(), x.ID, "bridge latency"); r.Count != 0 {
+		t.Fatalf("a retracted entry must not count: %+v", r)
+	}
+	f.merge(x.URI, xp.URI)
+	merged := f.claim(xp.ID, "the bridge adds latency")
+	if r := FindRecorded(f.graph(), x.ID, "bridge latency"); recordedIDs(r) != merged.ID {
+		t.Fatalf("a merged particular's entry counts: %+v", r)
+	}
+}
+
+func TestFindRecordedLimit(t *testing.T) {
+	f := newFixture(t)
+	p := f.particular("P")
+	var ids []string
+	for i := range 7 {
+		ids = append(ids, f.claimAt(p.ID, "bridge latency", day(i), dkf.ScopePersonal).ID)
+	}
+	f.claimAt(p.ID, "bridge only", day(9), dkf.ScopePersonal)
+	r := FindRecorded(f.graph(), p.ID, "bridge latency")
+	want := strings.Join([]string{ids[6], ids[5], ids[4], ids[3], ids[2]}, " ")
+	if recordedIDs(r) != want || r.Count != 5 || r.Omitted != 2 {
+		t.Fatalf("want newest 5 and 2 omitted, got %s count %d omitted %d", recordedIDs(r), r.Count, r.Omitted)
+	}
+}

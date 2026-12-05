@@ -113,6 +113,7 @@ var cliTools = []struct {
 	{[]string{"particular define"}, "particular_define", ""},
 	{[]string{"particular merge"}, "particular_merge", ""},
 	{[]string{"claim assert"}, "claim_assert", ""},
+	{[]string{"claim assert --unless-found"}, "claim_assert_new", "the same inputs plus `unless_found`"},
 	{[]string{"synthesis create"}, "synthesis_create", ""},
 	{[]string{"recall"}, "knowledge_recall", "by particular, query, author, or topic"},
 	{[]string{"conflicts"}, "conflict_detect", ""},
@@ -154,7 +155,7 @@ func mcpPreamble() string {
 		}
 		fmt.Fprintf(&b, "| %s | %s |\n", strings.Join(cmds, ", "), tool)
 	}
-	b.WriteString("\nTool names follow the DKF specification; topics_list, unresolved_list, open_list, claim_find, and workspace_status are particulars extensions.\n\n")
+	b.WriteString("\nTool names follow the DKF specification; topics_list, unresolved_list, open_list, claim_find, claim_assert_new, and workspace_status are particulars extensions.\n\n")
 	return b.String()
 }
 

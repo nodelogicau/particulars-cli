@@ -45,8 +45,8 @@ particulars unresolved "X" --json                # what does the current belief 
       │
       ▼  reason about it yourself
       │
-particulars find "<distinctive words>" --json   # already recorded? (matching entries only)
-particulars claim assert …        # new fact, with evidence
+particulars claim assert … --unless-found "<distinctive words>"  # new fact, unless already recorded
+particulars find "<distinctive words>" --json   # or look first: already recorded?
 particulars synthesis create …    # reconciliation of existing claims
 ```
 
@@ -73,6 +73,16 @@ little in the ranking, but each word still widens what matches, and a rare
 word you did not mean can still rank an unrelated entry. When an excerpt looks related, read the whole entry
 (`recall` its particular, or `lineage <id>`) before deciding whether to
 extend, reconcile or skip.
+
+Usually you can check and write in one step: `claim assert … --unless-found
+"<distinctive words>"`. Pass two or three words that state the fact. If an
+unretracted entry on the same particular (or one merged with it) already
+contains every one of them, nothing is written: you get `"asserted": false`
+and the matching entries, as `find` shows them. Read them, then skip,
+reconcile with a synthesis, or, if it is a different fact, assert without the
+flag. Otherwise the claim is written and the output says `"asserted": true`.
+Use `find` first instead when you need to see what is there before deciding
+what to write.
 
 ## Setup
 
@@ -119,6 +129,7 @@ modifier inside double quotes too, so `"$id:thesis"` silently becomes
 | Reconcile | `particulars synthesis create --subject "<thing>" --input <id>:thesis --input <id>:antithesis [--input <id>:thesis:qualifying] [--method positions --concludes true\|false] --unresolved "<what remains open>" --content "<resolution with reasoning>" --json` → `{synthesis, settles}` |
 | What is believed | `particulars recall "<thing>" --entry-limit 5 [--topic <t>]... [--scope <s>] --json` → `{entries: [...], open, omitted}`, oldest first, `current: true` on the live synthesis, `open: true` on a tension held open |
 | Search by words | `particulars recall --query "<words or question>" --entry-limit 5 [--limit <n>] --json` → `{particulars: [{particular, resolution, entries, omitted}], omitted}`; use when you don't know the thing's name — it matches labels, aliases, and content (any word), exact names first, matching entries `matched: true`, 10 particulars unless `--limit`. Prefer `recall "<thing>"` when you know the name |
+| Record unless already recorded | `particulars claim assert … --unless-found "<distinctive words>" --json` → the claim with `asserted: true`, or, when an entry on the particular already contains every word, `{asserted: false, found: {entries, count, omitted}}` and nothing written (exit 0) |
 | Already recorded? | `particulars find "<distinctive words>" [--particular "<thing>"] [--limit <n>] --json` → `{particulars, entries: [{id, subject, label, current, unsynthesised, open, topics, timestamp, excerpt}], omitted}`; only entries whose content matches, whole-query matches first, then those with the query's rarer words, 5 unless `--limit`; `excerpt` shows the part that matched; `particulars` lists things the query names exactly. Run it before `claim assert` |
 | Who said what | `particulars recall --author <who> --json` — everything that particular asserted (`relations: [asserted]`) or is reported for (`[reported]`); combinable with a subject |
 | Across things | `particulars recall --topic <t> --json` |

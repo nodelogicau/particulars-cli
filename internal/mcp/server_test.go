@@ -330,7 +330,7 @@ func TestStdioBinary(t *testing.T) {
 	}
 	defer func() { _ = cs.Close() }()
 	tools, err := cs.ListTools(context.Background(), nil)
-	if err != nil || len(tools.Tools) != 15 {
+	if err != nil || len(tools.Tools) != 16 {
 		t.Fatalf("tools: %v %v", err, tools)
 	}
 	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "workspace_status", Arguments: map[string]any{}})
@@ -837,7 +837,7 @@ func TestInstructionsMapCommandsToTools(t *testing.T) {
 		t.Fatalf("the preamble should precede the skill body: %d, %d", pre, skillAt)
 	}
 	preamble := ins[pre:skillAt]
-	for _, want := range []string{"no `particulars` tool", "| `particulars particular resolve` | `particular_resolve` |", "| `particulars recall` | `knowledge_recall`", "| `particulars find` | `claim_find` |", "the register is included below"} {
+	for _, want := range []string{"no `particulars` tool", "| `particulars particular resolve` | `particular_resolve` |", "| `particulars recall` | `knowledge_recall`", "| `particulars find` | `claim_find` |", "| `particulars claim assert --unless-found` | `claim_assert_new`", "the register is included below"} {
 		if !strings.Contains(preamble, want) {
 			t.Errorf("preamble lacks %q", want)
 		}
