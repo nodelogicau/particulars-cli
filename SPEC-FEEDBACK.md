@@ -351,6 +351,40 @@ it. The alternative is that a withdrawn citer doesn't count, which reopens
 `syn_hold` until the stale synthesis is replaced. Proposal: say which one
 holds. Changing this later affects only which citers count.
 
+## Open, unfiled: listing held tensions across a workspace
+
+The positions-concludes design (nodelogicau/particulars#76) deferred this
+question: "Should `knowledge_recall` take a filter returning only particulars
+with a non-empty `open`, for workspace-wide revisiting? Deferred until a
+harness needs it." A harness now needs it. The reflective planning app lists
+held tensions without an agent, and the executive's holding-opposites skill
+revisits them.
+
+The implementation chose a listing over a recall filter. `particulars open`, the
+MCP extension tool `open_list(particular_id?, scope?)` and the REST view
+`/api/v1/open` all return one entry per member of `open`:
+
+- the class (`particular`, `label`, `uri`, `members?`);
+- the synthesis, its `timestamp`, `inputs` and `unresolved`;
+- `current`, saying whether it is its class's current synthesis or carried
+  forward.
+
+Entries are ordered longest held first, and `scope` filters on effective
+scope. This mirrors `unresolved_list`, which lists what each current synthesis
+admits. A recall filter would return whole recalls per particular, which is
+more than revisiting needs. Proposal: adopt the listing as a spec tool, with
+the entry shape as above.
+
+## Open, unfiled: REST read views as a spec surface
+
+`serve --api` (the rest-read-views change) serves the read tools as `GET`
+resources for clients that need no model. The bodies are the tools' results,
+and the conventions are stated in `docs/rest.md`: error codes, ETags, strict
+parameters and an OpenAPI document. It is a labelled extension for now. Once
+the intentions and episodes implementations have the same conventions, the
+spec could define REST routes for its tools alongside the MCP tool set, so a
+second implementation is held to them by the bench.
+
 ## 10. Smaller notes ([#10](https://github.com/nodelogicau/particulars/issues/10))
 
 - `DSYNTHESIS` "extends `DCLAIM`" but the example carries `produced-by` and no

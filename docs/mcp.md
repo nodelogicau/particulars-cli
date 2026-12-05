@@ -156,6 +156,9 @@ DKF_HTTP_TOKEN=… particulars serve --mcp --workspace /data/kb --http :8080
 - **`GET /healthz`** answers `{"status":"ok","version":"…"}` without the token,
   for readiness probes. It reveals nothing about the workspace. Every other
   path is 404.
+- **REST alongside.** Add `--api` to serve read-only REST views under
+  `/api/v1/` on the same listener, behind the same token, for an app that
+  needs no model. See [rest.md](rest.md).
 - **Shutdown.** On SIGTERM or SIGINT the server stops accepting connections,
   lets calls in flight finish for up to 30 s, and exits 0. Clients
   re-initialise after a restart.
@@ -276,6 +279,7 @@ particulars extensions (not part of the DKF tool set):
 |---|---|
 | `topics_list` | `{topics: [{topic, assertions, particulars}], count}` |
 | `unresolved_list` | `{entries: [{particular, label, uri, members?, synthesis, timestamp, unresolved, unsynthesised}], count}` — each current synthesis's `unresolved`, oldest first; `particular_id?`, `scope?`, `include_none?` |
+| `open_list` | `{entries: [{particular, label, uri, members?, synthesis, timestamp, current, inputs, unresolved}], count}` — the tensions held open, longest held first; `particular_id?`, `scope?` |
 | `workspace_status` | root, id, base-uri, counts, `validate` summary, conflict reports, and — inside a git checkout — `git.uncommitted` file paths (read-only) |
 
 `source` is `{author?, harness?, model?, document?, quote?, hash?, document_author?}`; `context` is `{scope?, topics[]?}`.

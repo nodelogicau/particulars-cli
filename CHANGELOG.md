@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- **Read-only REST views: `serve --api --http`.** An app that needs no model
+  can read a workspace over plain `GET` under `/api/v1/`. The views are recall
+  (by particular, query, topic or author), conflicts, resolve, lineage,
+  unresolved, open, topics and status.
+  - **Same JSON:** each body has the same value as the matching command's
+    `--json`.
+  - **Shared with `/mcp`:** the same listener, token and shutdown. `--api`
+    runs with or without `--mcp`. With both, the app and the agent share one
+    workspace and one write lock.
+  - **Conventions** meant to be shared by the memory stores: JSON errors with
+    the CLI's codes, mapped to statuses; strict query parameters; `GET` and
+    `HEAD` only; an `ETag` per body that revalidates with `If-None-Match`;
+    `/api/v1/openapi.json`.
+  - **No token:** a tokenless server answers `/api/` only for requests
+    addressed to loopback, to stop DNS rebinding.
+  - It is a particulars extension, not part of the DKF specification. See
+    `docs/rest.md`.
+
+- **`particulars open` and the MCP tool `open_list` list the tensions held
+  open** across the workspace or one particular, longest held first. Each
+  entry gives its inputs, its `unresolved` text, and whether it is the
+  particular's current synthesis. This answers the workspace-wide listing the
+  DKF spec deferred in nodelogicau/particulars#75.
+
+- **`unresolved_list` and `topics_list` refuse an invalid `scope`** with a
+  `usage` error. They used to return an empty list.
+
+- **`serve` without `--mcp` or `--api`** now says it needs one of them. The
+  old message said it requires `--mcp`.
+
 - **A `positions` synthesis says whether it concludes, and held-open tensions
   form a set, `open` (#37, nodelogicau/particulars#75).**
   - **`synthesis create --concludes true|false`** and the MCP `concludes`

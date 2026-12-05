@@ -107,6 +107,7 @@ modifier inside double quotes too, so `"$id:thesis"` silently becomes
 | Why is it believed | `particulars lineage <id> [--depth <n>] --json` → nested tree of inputs with roles, and of each inferred claim's `basis` |
 | What needs work | `particulars conflicts ["<thing>"] --json` → `{reports: [{particular, current, unsynthesised, stale, open, priority}]}`; `open` is never work |
 | What is still open | `particulars unresolved ["<thing>"] [--include-none] --json` → `{entries: [{particular, synthesis, timestamp, unresolved, unsynthesised}]}`; each current synthesis's `unresolved`, oldest first — the questions the belief admits, beside the structure `conflicts` reports. `None identified` is hidden unless `--include-none` |
+| Tensions held | `particulars open ["<thing>"] [--scope <s>] --json` → `{entries: [{particular, synthesis, timestamp, current, inputs, unresolved}]}`; every `positions` synthesis held open with `--concludes false`, longest held first — what the person is choosing to keep open, to revisit with them, not to settle |
 | Show the shape | `particulars export --format mermaid --subject "<thing>" [--depth 2] [--include-retracted]` → a diagram to paste into a PR (`--format dot` for Graphviz) |
 | Withdraw | `particulars retract <id> --reason "<why>" [--kind defect\|supersession\|provenance-failure] [--superseded-by <id>] --json` — claims, syntheses, merges, or promotions; append-only, never deletes (`claim retract` is a deprecated alias) |
 | Share it wider | `particulars publish <id>... --scope organisation\|public [--reason "<why>"] --json` — ids only; widens, never narrows, never cascades to a synthesis's inputs |
@@ -223,6 +224,8 @@ On failure stderr carries `{"error": {"code", "message"}}`.
 - In recall, a `current` that is also `open: true` is **held open**: the latest
   word on the thing, not a belief about it. Say so rather than reporting it as
   what is believed.
+- To revisit held tensions, `particulars open` lists them across the
+  workspace. Raise one with the person; settling it is their judgement.
 - A synthesis declares no `--evidential`: it is backed by argument from its
   inputs, which is what a synthesis is.
 - The `content` carries the **reasoning**, not just the verdict — a future reader (or you) inherits the chain, not only the conclusion.
