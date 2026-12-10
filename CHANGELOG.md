@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **The MCP server serves its skills over the MCP Skills extension**
+  (`io.modelcontextprotocol/skills`).
+  - **What a host can do:** `skills/list` and `skills/get` describe
+    `particulars` and `particulars-reconcile`, each with a sha256 manifest.
+    `resources/read` on `skill://<name>/SKILL.md` returns exactly those bytes,
+    so a host that supports the extension can load each skill on demand.
+  - **What is served:** each file is an MCP version of the skill: the
+    frontmatter, then the command-to-tool preamble, then the body.
+  - **What doesn't change:** skill files are not listed in `resources/list`,
+    and the instructions are unchanged.
+  - **Capabilities:** the server now always declares `resources`, and no
+    longer declares `logging`. It never sent log messages, and logging is
+    deprecated as of `2026-07-28`.
 - **MCP Go SDK v1.7.0 → v1.9.1.** No code changes.
   - **`serve --http`:** a client that asks for protocol `2026-07-28`, which this stateful server doesn't serve, now gets a JSON-RPC `-32022` error listing the versions it does support, so it can retry with one. Previously it got a plain-text 400 it couldn't act on.
   - **Hardening:** caps on JSON nesting, stdio frames and HTTP bodies; fixes for session leaks and deadlocks; idle-stream keep-alive for proxies.

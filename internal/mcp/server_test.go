@@ -959,3 +959,20 @@ func TestParticularDefineMintedCollision(t *testing.T) {
 		t.Errorf("case-only define: %v", again)
 	}
 }
+
+// The instructions' preamble is byte-identical to the one captured before
+// the register note became a parameter (testdata/preamble.golden); the skill
+// file's variant differs only in that note.
+func TestPreambleVariants(t *testing.T) {
+	golden, err := os.ReadFile(filepath.Join("testdata", "preamble.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mcpPreamble(registerInInstructions); got != string(golden) {
+		t.Errorf("instructions preamble changed:\n%s", got)
+	}
+	skillVariant := mcpPreamble(registerInSkillFile)
+	if strings.Replace(skillVariant, registerInSkillFile, registerInInstructions, 1) != string(golden) || strings.Contains(skillVariant, "included below") {
+		t.Errorf("skill-file preamble should differ only in the register note:\n%s", skillVariant)
+	}
+}

@@ -46,6 +46,9 @@ type Server struct {
 	opts Options
 	mu   sync.Mutex // serialises every mutating tool: load → write → index
 	srv  *sdk.Server
+	// skills is the embedded skill set as served over the Skills extension,
+	// rendered once so the bytes served are the bytes the digests cover.
+	skills []*servedSkill
 }
 
 // PromptName is the prompt that carries the same text as instructions.
@@ -54,9 +57,16 @@ const PromptName = "particulars-discipline"
 // New builds a server for ws. Tools, prompt, and instructions are registered;
 // call Run to serve.
 func New(o Options) *Server {
-	s := &Server{ws: o.Workspace, opts: o}
-	s.srv = sdk.NewServer(&sdk.Implementation{Name: "particulars", Version: skill.NormaliseVersion(o.Version)}, &sdk.ServerOptions{Instructions: s.instructions()})
+	served, err := newServedSkills(o.Version)
+	if err != nil {
+		panic(err) // the skills are embedded; a failure here is a build defect, caught by tests
+	}
+	s := &Server{ws: o.Workspace, opts: o, skills: served}
+	s.srv = sdk.NewServer(&sdk.Implementation{Name: "particulars", Version: skill.NormaliseVersion(o.Version)}, &sdk.ServerOptions{Instructions: s.instructions(), Capabilities: skillsCapabilities()})
 	s.srv.AddReceivingMiddleware(withDataText)
+	if err := s.registerSkills(); err != nil {
+		panic(err) // only fails if a method name shadows a standard one
+	}
 	s.registerTools()
 	s.registerConventionsResource()
 	s.srv.AddPrompt(&sdk.Prompt{Name: PromptName, Description: "The particulars discipline: recall before you assert, evidence on every claim, honest unresolved on every synthesis."}, func(ctx context.Context, req *sdk.GetPromptRequest) (*sdk.GetPromptResult, error) {
@@ -125,13 +135,22 @@ var cliTools = []struct {
 	{[]string{"retract", "claim retract"}, "claim_retract", ""},
 	{[]string{"topics"}, "topics_list", ""},
 	{[]string{"workspace", "validate"}, "workspace_status", "carries the validate summary"},
-	{[]string{"register"}, "", "no call needed: the register is included below"},
+	{[]string{"register"}, "", registerInInstructions},
 	{[]string{"export", "index", "init", "skill install"}, "", "no MCP equivalent: the human runs these"},
 }
 
+// The register row's note differs by where the preamble is read: in the
+// instructions the register follows it; in a skill file served over the
+// Skills extension it does not, and the instructions are where it lives.
+const (
+	registerInInstructions = "no call needed: the register is included below"
+	registerInSkillFile    = "no call needed: the server's instructions carry it"
+)
+
 // mcpPreamble tells a model reading the skill over MCP how its commands map
 // to tools. It sits before the skill so the translation is read first.
-func mcpPreamble() string {
+// registerNote replaces the register row's note.
+func mcpPreamble(registerNote string) string {
 	var b strings.Builder
 	b.WriteString("## Using this skill over MCP\n\n")
 	b.WriteString("The skill below is written for the `particulars` command line. Over MCP there is no shell and no `particulars` tool: each command it names is one of this server's tools, listed here. Ignore `--json` — every tool result is already structured. Flags become parameters; for `claim assert`:\n\n")
@@ -146,8 +165,12 @@ func mcpPreamble() string {
 		if m.Tool == "" {
 			tool = "—"
 		}
-		if m.Note != "" {
-			tool += " (" + m.Note + ")"
+		note := m.Note
+		if note == registerInInstructions {
+			note = registerNote
+		}
+		if note != "" {
+			tool += " (" + note + ")"
 		}
 		cmds := make([]string, len(m.CLI))
 		for i, c := range m.CLI {
@@ -165,7 +188,7 @@ func (s *Server) Instructions() string { return s.instructions() }
 func (s *Server) instructions() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "This particulars server is bound to the DKF workspace at %s (id %s). Everything you write lands as YAML files there for a human to review — typically through a git pull request; nothing is committed for you.\n\n", s.ws.Root, s.ws.Config.Workspace.ID)
-	b.WriteString(mcpPreamble())
+	b.WriteString(mcpPreamble(registerInInstructions))
 	// Every skill of the set, core first: instructions have no progressive
 	// disclosure, so the reconcile rules travel with the loop they extend.
 	for i, sk := range skill.Set() {

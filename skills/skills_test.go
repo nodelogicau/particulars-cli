@@ -170,6 +170,18 @@ func TestSetShape(t *testing.T) {
 	}
 }
 
+func TestFrontmatter(t *testing.T) {
+	for _, sk := range Set() {
+		fm := string(sk.Frontmatter("v1.2.3"))
+		if !strings.HasPrefix(fm, "---\nname: "+sk.Name+"\n") || !strings.HasSuffix(fm, "\n---\n") || !strings.Contains(fm, "\n  version: \"1.2.3\"\n") || strings.Contains(fm, "installed by particulars") {
+			t.Errorf("%s frontmatter:\n%s", sk.Name, fm)
+		}
+		if !strings.HasPrefix(string(sk.Render("1.2.3")), fm) {
+			t.Errorf("%s: Frontmatter should prefix Render", sk.Name)
+		}
+	}
+}
+
 func TestReconcileSplit(t *testing.T) {
 	core := string(Core().Body())
 	rec, ok := ByName("particulars-reconcile")

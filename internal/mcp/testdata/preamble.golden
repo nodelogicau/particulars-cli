@@ -1,0 +1,33 @@
+## Using this skill over MCP
+
+The skill below is written for the `particulars` command line. Over MCP there is no shell and no `particulars` tool: each command it names is one of this server's tools, listed here. Ignore `--json` — every tool result is already structured. Flags become parameters; for `claim assert`:
+
+- `--subject` → `particular_id`
+- `--document` → `source.document` (a string, or an object with `ref`)
+- `--document-author`, `--quote`, `--document-hash` → `source.document.author`, `.quote`, `.hash`
+- `--topic` → `context.topics`
+- `--hash-document` has no MCP equivalent: pass `hash` yourself, or omit it
+
+| Command in the skill | Tool |
+|---|---|
+| `particulars particular resolve` | `particular_resolve` |
+| `particulars particular define` | `particular_define` |
+| `particulars particular merge` | `particular_merge` |
+| `particulars claim assert` | `claim_assert` |
+| `particulars claim assert --unless-found` | `claim_assert_new` (the same inputs plus `unless_found`) |
+| `particulars synthesis create` | `synthesis_create` |
+| `particulars recall` | `knowledge_recall` (by particular, query, author, or topic) |
+| `particulars conflicts` | `conflict_detect` |
+| `particulars unresolved` | `unresolved_list` |
+| `particulars open` | `open_list` |
+| `particulars find` | `claim_find` |
+| `particulars lineage` | `lineage_trace` |
+| `particulars publish` | `knowledge_publish` |
+| `particulars retract`, `particulars claim retract` | `claim_retract` |
+| `particulars topics` | `topics_list` |
+| `particulars workspace`, `particulars validate` | `workspace_status` (carries the validate summary) |
+| `particulars register` | — (no call needed: the register is included below) |
+| `particulars export`, `particulars index`, `particulars init`, `particulars skill install` | — (no MCP equivalent: the human runs these) |
+
+Tool names follow the DKF specification; topics_list, unresolved_list, open_list, claim_find, claim_assert_new, and workspace_status are particulars extensions.
+

@@ -161,6 +161,16 @@ func (s *Skill) Render(version string) []byte {
 	return b.Bytes()
 }
 
+// Frontmatter returns the skill's frontmatter block, "---" through the
+// closing "---" line, with metadata.version stamped and no marker.
+func (s *Skill) Frontmatter(version string) []byte {
+	head, _, ok := splitFrontmatter(markerLine.ReplaceAll(s.Raw(), nil))
+	if !ok {
+		return nil
+	}
+	return versionLine.ReplaceAll(head, []byte(`${1}"`+NormaliseVersion(version)+`"`))
+}
+
 // RenderCursorRule returns the Cursor .mdc variant: description +
 // alwaysApply frontmatter, the marker (naming the preset), then the body.
 func (s *Skill) RenderCursorRule(version string) []byte {
