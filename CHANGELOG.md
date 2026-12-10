@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **MCP Go SDK v1.7.0 → v1.9.1.** No code changes.
+  - **`serve --http`:** a client that asks for protocol `2026-07-28`, which this stateful server doesn't serve, now gets a JSON-RPC `-32022` error listing the versions it does support, so it can retry with one. Previously it got a plain-text 400 it couldn't act on.
+  - **Hardening:** caps on JSON nesting, stdio frames and HTTP bodies; fixes for session leaks and deadlocks; idle-stream keep-alive for proxies.
+  - Handler errors that carry no code now use `-32603`.
 - **The agent skill is now two: `particulars` and `particulars-reconcile`.**
   - **What moved:** the rules for syntheses, `open`, `lineage`, the zsh
     `--input` caution and the reconcile example now live in
