@@ -7,6 +7,7 @@ TBD - created by archiving change chatgpt-plugin-package. Update Purpose after a
 Each release SHALL attach `particulars-<version>-plugin.zip`, an Agent Plugins package whose root contains:
 - `plugin.json`;
 - `skills/particulars/SKILL.md`;
+- `skills/particulars-reconcile/SKILL.md`;
 - `skills/setup/SKILL.md`;
 - `assets/icon.png`.
 
@@ -18,7 +19,7 @@ The package SHALL NOT contain `mcp.json`, a `.codex-plugin/` directory, or any e
 
 #### Scenario: Skills-only
 - **WHEN** the zip is listed
-- **THEN** it contains the four files above and no `mcp.json`, `.codex-plugin/`, or binary
+- **THEN** it contains the five files above and no `mcp.json`, `.codex-plugin/`, or binary
 
 ### Requirement: Plugin manifest
 `plugin.json` SHALL be JSON with:
@@ -45,10 +46,14 @@ Every path in the manifest SHALL start with `./` and resolve to a file inside th
 - **THEN** every referenced file exists in the zip
 
 ### Requirement: Main skill matches the binary
-`skills/particulars/SKILL.md` in the package SHALL be byte-identical to the output of `particulars skill show` from the binary built for the same release. That means it carries the release's version stamp and ownership marker, and its body is unchanged from `skills/particulars/SKILL.md` in the repository.
+For every skill in the binary's embedded skill set, `skills/<name>/SKILL.md` in the package SHALL be byte-identical to the output of `particulars skill show --skill <name>` from the binary built for the same release. That means each carries the release's version stamp and ownership marker, and its body is unchanged from `skills/<name>/SKILL.md` in the repository.
 
 #### Scenario: Identical to skill show
 - **WHEN** the packaged `skills/particulars/SKILL.md` is compared with `particulars skill show` from the same release
+- **THEN** the two are identical
+
+#### Scenario: Reconcile skill identical to skill show
+- **WHEN** the packaged `skills/particulars-reconcile/SKILL.md` is compared with `particulars skill show --skill particulars-reconcile` from the same release
 - **THEN** the two are identical
 
 ### Requirement: Onboarding skill
@@ -68,12 +73,13 @@ It SHALL NOT instruct the agent to edit workspace YAML files.
 - **THEN** the skill's instructions lead the agent to offer `init --pointer`, `workspace pointer`, or `DKF_WORKSPACE`
 
 ### Requirement: Build target
-`make plugin` SHALL produce `dist/particulars-<version>-plugin.zip` from `plugin/plugin.json.tmpl`, `plugin/skills/setup/SKILL.md`, `bundle/icon.png`, and the skill rendered by the binary. The build SHALL fail with a message, and SHALL NOT write a zip, when:
+`make plugin` SHALL produce `dist/particulars-<version>-plugin.zip` from `plugin/plugin.json.tmpl`, `plugin/skills/setup/SKILL.md`, `bundle/icon.png`, and every skill in the set rendered by the binary. The build SHALL fail with a message, and SHALL NOT write a zip, when:
 - the manifest does not parse;
 - `version` differs from the build version;
 - `requires_local_executor` is not `true`;
 - a manifest path does not resolve;
-- either skill lacks `name` or `description` frontmatter.
+- any skill lacks `name` or `description` frontmatter, or its `name` differs from its directory;
+- a rendered skill is not stamped with the build version.
 
 The release process SHALL run the same build.
 
