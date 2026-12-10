@@ -2,64 +2,80 @@
 
 ## Purpose
 
-The agent-facing skill embedded in the binary: `skill show` and `skill install` with per-harness presets (Claude Code, GitHub Copilot, the neutral `.agents/skills` location, Cursor rules, and an `AGENTS.md` section), version stamping and ownership markers, the never-overwrite-a-foreign-file rule, and the `--check` drift mode for CI.
+The agent-facing skill set embedded in the binary — `particulars` (the loop) and `particulars-reconcile` (syntheses) — with `skill show` and `skill install` (`--skill` to select one), per-harness presets (Claude Code, GitHub Copilot, the neutral `.agents/skills` location, Cursor rules, and an `AGENTS.md` section), version stamping and ownership markers, the never-overwrite-a-foreign-file rule, and the `--check` drift mode for CI.
 ## Requirements
 ### Requirement: The skill is embedded in the binary
-The binary SHALL embed `skills/particulars/SKILL.md` at build time. The embedded text, rendered for output, SHALL have its frontmatter `metadata.version` set to the binary version (without a leading `v`) and SHALL carry, immediately after the frontmatter's closing `---`, a marker line of the form `<!-- installed by particulars <version>; regenerate with: particulars skill install -->`. The rendered body SHALL otherwise be byte-identical to the repository file.
+The binary SHALL embed every skill in the set at build time. Each embedded text, rendered for output, SHALL have its frontmatter `metadata.version` set to the binary version (without a leading `v`) and SHALL carry, immediately after the frontmatter's closing `---`, a marker line of the form `<!-- installed by particulars <version>; regenerate with: particulars skill install -->`. Each rendered body SHALL otherwise be byte-identical to its repository file. Every skill in the set SHALL carry the same version.
 
 #### Scenario: Version stamped
-- **WHEN** a binary built as version `0.2.1` renders the skill
-- **THEN** the frontmatter contains `version: "0.2.1"` and the line after the frontmatter is `<!-- installed by particulars 0.2.1; regenerate with: particulars skill install -->`
+- **WHEN** a binary built as version `0.2.1` renders each skill
+- **THEN** each frontmatter contains `version: "0.2.1"` and the line after each frontmatter is `<!-- installed by particulars 0.2.1; regenerate with: particulars skill install -->`
 
 #### Scenario: Body unchanged
-- **WHEN** the rendered skill is compared with `skills/particulars/SKILL.md` after removing the marker and masking the version line
+- **WHEN** each rendered skill is compared with `skills/<name>/SKILL.md` after removing the marker and masking the version line
 - **THEN** the two are identical
 
 ### Requirement: Show the skill
-`particulars skill show` SHALL print the rendered skill to stdout. With `--json` it SHALL emit `{"version": <string>, "content": <string>}`. It SHALL NOT require a workspace.
+`particulars skill show [--skill <name>]` SHALL print the rendered skill to stdout: the named skill, or `particulars` when `--skill` is absent. With `--json` it SHALL emit `{"version": <string>, "skill": <string>, "content": <string>}`. An unknown `--skill` SHALL be a usage error (exit 2). It SHALL NOT require a workspace.
 
 #### Scenario: Plain show
 - **WHEN** `particulars skill show` is run outside any workspace
 - **THEN** stdout begins with `---` and contains `name: particulars`, and the exit code is 0
 
+#### Scenario: Show the reconcile skill
+- **WHEN** `particulars skill show --skill particulars-reconcile` is run
+- **THEN** stdout begins with `---` and contains `name: particulars-reconcile`
+
 #### Scenario: JSON show
 - **WHEN** `particulars skill show --json` is run
-- **THEN** the object's `content` equals the plain output and `version` equals the binary version
+- **THEN** the object's `content` equals the plain output, `skill` is `particulars`, and `version` equals the binary version
+
+#### Scenario: Unknown skill
+- **WHEN** `particulars skill show --skill nope` is run
+- **THEN** the command exits with code 2
 
 ### Requirement: Install the skill
-`particulars skill install [--harness <preset>]... [--user | --dir <path>] [--file <path>] [--force] [--check]` SHALL write the rendered skill for each selected preset (default `claude`), creating directories as needed and writing atomically. Preset targets are: `claude` → `./.claude/skills/particulars/SKILL.md` (`--user`: `$HOME/.claude/skills/particulars/SKILL.md`); `copilot` → `./.github/skills/particulars/SKILL.md` (`--user`: `$HOME/.copilot/skills/particulars/SKILL.md`); `agents` → `./.agents/skills/particulars/SKILL.md` (`--user`: `$HOME/.agents/skills/particulars/SKILL.md`); `cursor` → `./.cursor/rules/particulars.mdc`; `agents-md` → a bounded section in `./AGENTS.md` or the file named by `--file`. `--dir` writes `<path>/SKILL.md` and SHALL NOT be combined with `--harness` or `--user`; `--user` with `cursor` or `agents-md`, and `--file` with any preset other than `agents-md`, SHALL be usage errors. The result SHALL list, per target, the absolute `path`, the `harness`, the `version`, and exactly one of `created`, `updated`, or `unchanged` set to true. It SHALL NOT require a workspace.
+`particulars skill install [--harness <preset>]... [--skill <name>]... [--user | --dir <path>] [--file <path>] [--force] [--check]` SHALL write every skill in the set (or only those named by `--skill`) for each selected preset (default `claude`), creating directories as needed and writing atomically. For skill `<s>`, preset targets are: `claude` → `./.claude/skills/<s>/SKILL.md` (`--user`: `$HOME/.claude/skills/<s>/SKILL.md`); `copilot` → `./.github/skills/<s>/SKILL.md` (`--user`: `$HOME/.copilot/skills/<s>/SKILL.md`); `agents` → `./.agents/skills/<s>/SKILL.md` (`--user`: `$HOME/.agents/skills/<s>/SKILL.md`); `cursor` → `./.cursor/rules/<s>.mdc`. The `agents-md` preset writes one bounded section, in `./AGENTS.md` or the file named by `--file`, holding the whole set. `--dir` writes one skill to `<path>/SKILL.md`: `particulars`, or the single skill named by `--skill`. These SHALL be usage errors: `--dir` combined with `--harness` or `--user`; `--dir` with more than one `--skill`; `--user` with `cursor` or `agents-md`; `--skill` with `agents-md`; `--file` with any preset other than `agents-md`; and an unknown `--skill`. The result SHALL list in `targets`, per target, the absolute `path`, the `harness`, the `skill`, the `version`, and exactly one of `created`, `updated` or `unchanged` set to true. When exactly one target results, those fields SHALL also appear at the top level. It SHALL NOT require a workspace.
 
 #### Scenario: Fresh project install
-- **WHEN** `skill install --json` is run in a directory with no `.claude/skills/particulars/SKILL.md`
-- **THEN** the file is created, its content equals `skill show`, and the result has `created: true`
+- **WHEN** `skill install --json` is run in a directory with no `.claude/skills/`
+- **THEN** `.claude/skills/particulars/SKILL.md` and `.claude/skills/particulars-reconcile/SKILL.md` are created, each equal to `skill show --skill <name>`, and `targets` lists two entries with `created: true`
 
 #### Scenario: User install
 - **WHEN** `skill install --user` is run
-- **THEN** `$HOME/.claude/skills/particulars/SKILL.md` is written
+- **THEN** `$HOME/.claude/skills/particulars/SKILL.md` and `$HOME/.claude/skills/particulars-reconcile/SKILL.md` are written
 
 #### Scenario: Copilot preset
 - **WHEN** `skill install --harness copilot` is run
-- **THEN** `./.github/skills/particulars/SKILL.md` is written with content identical to the `claude` preset's
+- **THEN** `./.github/skills/particulars/SKILL.md` and `./.github/skills/particulars-reconcile/SKILL.md` are written with content identical to the `claude` preset's
 
 #### Scenario: Neutral skills location, user scope
 - **WHEN** `skill install --harness agents --user` is run
-- **THEN** `$HOME/.agents/skills/particulars/SKILL.md` is written
+- **THEN** `$HOME/.agents/skills/particulars/SKILL.md` and `$HOME/.agents/skills/particulars-reconcile/SKILL.md` are written
 
 #### Scenario: Several presets at once
 - **WHEN** `skill install --harness claude --harness cursor --json` is run
-- **THEN** both targets are written and the result lists two entries
+- **THEN** four targets are written (two skill files, two `.mdc` rules) and the result lists four entries
+
+#### Scenario: One skill selected
+- **WHEN** `skill install --skill particulars-reconcile --json` is run
+- **THEN** only `.claude/skills/particulars-reconcile/SKILL.md` is written and the result carries its `path` at the top level
 
 #### Scenario: Explicit directory
 - **WHEN** `skill install --dir ./tmp/skills` is run
-- **THEN** `./tmp/skills/SKILL.md` is written
+- **THEN** `./tmp/skills/SKILL.md` is written with the `particulars` skill
 
 #### Scenario: Conflicting flags
-- **WHEN** `skill install --user --dir x` is run, or `skill install --harness cursor --user`, or `skill install --file AGENTS.md` without `--harness agents-md`
+- **WHEN** `skill install --user --dir x` is run, or `skill install --harness cursor --user`, or `skill install --file AGENTS.md` without `--harness agents-md`, or `skill install --harness agents-md --skill particulars`, or `skill install --dir x --skill particulars --skill particulars-reconcile`
 - **THEN** the command exits with code 2 and writes nothing
 
 #### Scenario: Reinstall is idempotent
 - **WHEN** `skill install` is run twice with the same binary
-- **THEN** the second run reports `unchanged: true` and does not modify the file
+- **THEN** the second run reports `unchanged: true` for every target and modifies no file
+
+#### Scenario: Upgrade from a single-skill installation
+- **WHEN** `.claude/skills/particulars/SKILL.md` was written by an earlier binary and `skill install` is run
+- **THEN** that file is `updated` and `.claude/skills/particulars-reconcile/SKILL.md` is `created`
 
 ### Requirement: Never overwrite a foreign skill file
 If the target exists and does not contain the marker line, `skill install` SHALL refuse with exit code 1 and an error naming the path, unless `--force` is given, in which case it SHALL overwrite and report `updated: true`. A target that contains the marker SHALL be overwritten without `--force` when its content differs.
@@ -77,37 +93,45 @@ If the target exists and does not contain the marker line, `skill install` SHALL
 - **THEN** the file is replaced and the result has `updated: true`
 
 ### Requirement: Check mode for CI
-With `--check`, `skill install` SHALL NOT write. For each selected target it SHALL compare what it owns — the whole file for SKILL.md and `.mdc` targets, the marker-bounded section for `agents-md` — with the rendered variant, ignoring the stamped version, and exit 0 when every target matches, or exit 4 when any target is missing, differs, or (for file targets) lacks the marker. With `--json` the result SHALL list per target `{"path", "harness", "status": "ok" | "missing" | "differs" | "foreign"}`. For `agents-md`, a file without the section SHALL report `missing`, not `foreign`.
+With `--check`, `skill install` SHALL NOT write. For each selected target (every skill in the set, per preset, unless narrowed by `--skill`) it SHALL compare what it owns — the whole file for SKILL.md and `.mdc` targets, the marker-bounded section for `agents-md` — with the rendered variant, ignoring the stamped version. It SHALL exit 0 when every target matches, and exit 4 when any target is missing, differs, or (for file targets) lacks the marker. With `--json` the result SHALL list per target `{"path", "harness", "skill", "status": "ok" | "missing" | "differs" | "foreign"}`. For `agents-md`, a file without the section SHALL report `missing`, not `foreign`.
 
 #### Scenario: Up to date
-- **WHEN** the target was written by `skill install` from a binary whose body matches and `skill install --check` is run
-- **THEN** the command exits 0 with `status: ok`, even if the stamped versions differ
+- **WHEN** every target was written by `skill install` from a binary whose bodies match and `skill install --check` is run
+- **THEN** the command exits 0 with `status: ok` for each, even if the stamped versions differ
 
 #### Scenario: Drift
-- **WHEN** the target's body differs from the embedded skill and `skill install --check` is run
-- **THEN** the command exits with code 4 and `status: differs`, and the target is unchanged
+- **WHEN** one target's body differs from its embedded skill and `skill install --check` is run
+- **THEN** the command exits with code 4, that target has `status: differs`, and no file is changed
 
 #### Scenario: Missing
 - **WHEN** no target exists and `skill install --check` is run
-- **THEN** the command exits with code 4 and `status: missing`
+- **THEN** the command exits with code 4 and every target has `status: missing`
+
+#### Scenario: Installed before the split
+- **WHEN** only `.claude/skills/particulars/SKILL.md` exists and its body matches the current core skill, and `skill install --check` is run
+- **THEN** the command exits with code 4 and `particulars-reconcile` has `status: missing`
 
 #### Scenario: AGENTS.md without a section
 - **WHEN** `AGENTS.md` exists with user content but no particulars section and `skill install --harness agents-md --check` is run
 - **THEN** the result has `status: missing` and the exit code is 4
 
 ### Requirement: Cursor rule rendering
-For the `cursor` preset the CLI SHALL render the skill as a Cursor rule: frontmatter containing `description` (the skill's description, verbatim) and `alwaysApply: false`, then the ownership marker line naming the preset, then the skill body unchanged. The file extension SHALL be `.mdc`.
+For the `cursor` preset the CLI SHALL render each skill as its own Cursor rule: frontmatter containing `description` (that skill's description, verbatim) and `alwaysApply: false`, then the ownership marker line naming the preset, then that skill's body unchanged. The file extension SHALL be `.mdc`.
 
 #### Scenario: Cursor rule shape
 - **WHEN** `skill show --harness cursor` is run
 - **THEN** the output starts with a frontmatter block whose keys are exactly `description` and `alwaysApply`, followed by a line matching `<!-- installed by particulars …; regenerate with: particulars skill install --harness cursor -->`, followed by the body that begins `You are the author of a knowledge base`
 
+#### Scenario: Reconcile rule
+- **WHEN** `skill show --harness cursor --skill particulars-reconcile` is run
+- **THEN** the frontmatter `description` equals the reconcile skill's description and the body is the reconcile body
+
 ### Requirement: AGENTS.md section
-For the `agents-md` preset the CLI SHALL own only a region bounded by `<!-- particulars:skill:start … -->` and `<!-- particulars:skill:end -->` containing a `## particulars — capturing knowledge` heading and the skill body with every Markdown heading (outside fenced code) demoted one level. Install SHALL create the file with only the section when absent, append the section when the file exists without markers, and replace exactly the bounded region when markers exist. Content outside the markers SHALL be byte-identical before and after. A start marker without an end marker SHALL be refused with exit code 1.
+For the `agents-md` preset the CLI SHALL own only a region bounded by `<!-- particulars:skill:start … -->` and `<!-- particulars:skill:end -->`. The region SHALL contain a `## particulars — capturing knowledge` heading and the `particulars` body with every Markdown heading (outside fenced code) demoted one level. It SHALL then contain a `### particulars-reconcile — reconciling knowledge` heading and the `particulars-reconcile` body with every heading (outside fenced code) demoted two levels. Install SHALL create the file with only the section when absent, append the section when the file exists without markers, and replace exactly the bounded region when markers exist. Content outside the markers SHALL be byte-identical before and after. A start marker without an end marker SHALL be refused with exit code 1.
 
 #### Scenario: Fresh AGENTS.md
 - **WHEN** `skill install --harness agents-md` is run with no `AGENTS.md`
-- **THEN** `AGENTS.md` is created containing only the bounded section
+- **THEN** `AGENTS.md` is created containing only the bounded section, which holds both skills' bodies, core first
 
 #### Scenario: Existing content preserved
 - **WHEN** `AGENTS.md` has user text above and below a previously installed section and `skill install --harness agents-md` is run with a newer binary
@@ -126,18 +150,18 @@ For the `agents-md` preset the CLI SHALL own only a region bounded by `<!-- part
 - **THEN** the section is written to `GEMINI.md`
 
 ### Requirement: Copilot duplicate-location warning
-When installing the `copilot` or `agents` preset (or `claude` when another Copilot-readable location already holds a particulars skill), the CLI SHALL still install but SHALL emit a warning naming the other location(s) among `.claude/skills/particulars/SKILL.md`, `.github/skills/particulars/SKILL.md`, and `.agents/skills/particulars/SKILL.md` that already exist, because GitHub Copilot loads all three and would load the skill more than once.
+When installing a skill to the `copilot` or `agents` preset (or `claude`), and another Copilot-readable location among `.claude/skills/<s>/SKILL.md`, `.github/skills/<s>/SKILL.md` and `.agents/skills/<s>/SKILL.md` already holds that skill, the CLI SHALL still install but SHALL emit a warning naming the skill and the other location(s), because GitHub Copilot loads all three and would load the skill more than once.
 
 #### Scenario: Second Copilot-readable location
-- **WHEN** `.claude/skills/particulars/SKILL.md` exists and `skill install --harness copilot --json` is run
-- **THEN** the skill is written to `.github/skills/particulars/SKILL.md` and the result's `warnings` names `.claude/skills/particulars/SKILL.md`
+- **WHEN** `.claude/skills/particulars/SKILL.md` and `.claude/skills/particulars-reconcile/SKILL.md` exist and `skill install --harness copilot --json` is run
+- **THEN** both skills are written under `.github/skills/` and the result's `warnings` names `.claude/skills/particulars/SKILL.md` and `.claude/skills/particulars-reconcile/SKILL.md`
 
 ### Requirement: Show a harness variant
-`particulars skill show --harness <preset>` SHALL print exactly what `install` would write for that preset (for `agents-md`, the section only); with `--json`, `{"version", "harness", "content"}`.
+`particulars skill show --harness <preset> [--skill <name>]` SHALL print exactly what `install` would write for that preset and skill (for `agents-md`, the section holding the whole set; `--skill` with `agents-md` is a usage error). With `--json` it SHALL emit `{"version", "harness", "skill", "content"}`, where `skill` is omitted for `agents-md`.
 
 #### Scenario: Show the AGENTS.md section
 - **WHEN** `skill show --harness agents-md` is run
-- **THEN** stdout begins with the start marker and ends with the end marker
+- **THEN** stdout begins with the start marker, ends with the end marker, and contains both `## particulars — capturing knowledge` and `### particulars-reconcile — reconciling knowledge`
 
 ### Requirement: The skill directs a reader to the register before a subject is chosen
 The embedded skill body SHALL direct its reader to read the workspace register once, before choosing a subject or a topic for a new assertion, and SHALL state that an MCP client receives it with the server's instructions and does not need to ask. The existing per-subject loop — resolve, recall, conflicts, unresolved — SHALL be unchanged, because it answers what is believed about a subject already chosen and cannot reveal what else the workspace uses.
@@ -162,18 +186,40 @@ The embedded skill body SHALL direct its reader, before asserting an `inferred` 
 - **THEN** it creates a `qualification` synthesis citing both, and leaves the rule unchanged
 
 ### Requirement: The skill teaches when a positions synthesis concludes
-The embedded skill body SHALL tell its reader:
+The `particulars-reconcile` skill body SHALL tell its reader:
 - to write `--concludes false` (or `concludes: false` over MCP) when the person keeps the tension and has chosen nothing, and `--concludes true` when a `positions` synthesis reaches a conclusion;
 - that a concluding `positions` synthesis citing an open synthesis settles it, so before writing one over an open synthesis it should check with the person, or write `--concludes false` to carry the tension forward;
 - that a `current` marked `open: true` in recall is held open and is not the current belief.
 
-The installed copy at `.claude/skills/particulars/SKILL.md` SHALL be regenerated from the binary so the CI check passes.
+The installed copy at `.claude/skills/particulars-reconcile/SKILL.md` SHALL be regenerated from the binary so the CI check passes.
 
 #### Scenario: A tension the person keeps
-- **WHEN** a reader following the skill records two `held` claims that the person keeps in tension without choosing
+- **WHEN** a reader following the reconcile skill records two `held` claims that the person keeps in tension without choosing
 - **THEN** it creates a synthesis with `--method positions --concludes false`
 
 #### Scenario: Concluding over an open synthesis
-- **WHEN** a reader following the skill is about to write a `positions` synthesis with `--concludes true` that cites a synthesis recall marks `open: true`
+- **WHEN** a reader following the reconcile skill is about to write a `positions` synthesis with `--concludes true` that cites a synthesis recall marks `open: true`
 - **THEN** it confirms with the person first, or writes `--concludes false` instead
+
+### Requirement: The skill set
+The binary SHALL embed an ordered set of agent skills, `particulars` first and then `particulars-reconcile`, each from `skills/<name>/SKILL.md`. Each file's frontmatter SHALL carry `name` equal to its directory name, a non-empty `description`, and `metadata.version`. The `particulars` skill SHALL teach the register, the per-subject loop, setup, recording and finding knowledge, the rules for claims and particulars, retraction, and working with git. The `particulars-reconcile` skill SHALL teach creating syntheses and their rules, reading `conflicts`, `unresolved`, `open` and `lineage`, and holding tensions open. Its description SHALL name, as triggers, disputed or unsynthesised claims, writing a synthesis, a request to reconcile or review what is believed, and revisiting held tensions.
+
+#### Scenario: Two skills embedded
+- **WHEN** the set is listed
+- **THEN** it names `particulars` then `particulars-reconcile`, and each renders with frontmatter whose `name` equals its directory name
+
+#### Scenario: Reconcile rules live in the reconcile skill
+- **WHEN** the two bodies are searched for `## Rules for syntheses`
+- **THEN** only the `particulars-reconcile` body contains it
+
+### Requirement: The core skill points to the reconcile skill
+The `particulars` body SHALL keep `conflicts`, `unresolved` and `synthesis create` in its loop, and SHALL state that reconciling is taught by the `particulars-reconcile` skill, which should be read before writing a synthesis. The pointer SHALL NOT name a harness-specific loading mechanism. The `particulars-reconcile` body SHALL state that it extends the `particulars` skill and assumes its loop and setup, and SHALL direct its reader to read the `particulars` skill first when it is not already loaded, because reconciling often means asserting a new claim.
+
+#### Scenario: Pointer present
+- **WHEN** the `particulars` body is read
+- **THEN** it names `particulars-reconcile` and says to read it before writing a synthesis
+
+#### Scenario: Reconcile defers to core
+- **WHEN** the `particulars-reconcile` body is read
+- **THEN** its opening paragraph names the `particulars` skill as the one it extends, and says to read it first when it is not already loaded
 
