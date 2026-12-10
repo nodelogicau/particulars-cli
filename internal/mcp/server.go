@@ -25,7 +25,7 @@ import (
 	"github.com/nodelogicau/particulars-cli/internal/prov"
 	"github.com/nodelogicau/particulars-cli/internal/query"
 	"github.com/nodelogicau/particulars-cli/internal/store"
-	skill "github.com/nodelogicau/particulars-cli/skills/particulars"
+	skill "github.com/nodelogicau/particulars-cli/skills"
 )
 
 // Options configure a server.
@@ -166,7 +166,14 @@ func (s *Server) instructions() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "This particulars server is bound to the DKF workspace at %s (id %s). Everything you write lands as YAML files there for a human to review — typically through a git pull request; nothing is committed for you.\n\n", s.ws.Root, s.ws.Config.Workspace.ID)
 	b.WriteString(mcpPreamble())
-	b.Write(skill.Body())
+	// Every skill of the set, core first: instructions have no progressive
+	// disclosure, so the reconcile rules travel with the loop they extend.
+	for i, sk := range skill.Set() {
+		if i > 0 {
+			b.WriteString("\n") // each body ends with a newline; this leaves a blank line
+		}
+		b.Write(sk.Body())
+	}
 	// What this workspace already uses, generated from the files. It sits
 	// between the skill and the conventions because the skill states the
 	// general discipline, this states the facts, and the human's prose

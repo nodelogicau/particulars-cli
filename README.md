@@ -113,20 +113,22 @@ GitHub Action that runs `validate` and `index --check` on every PR.
 
 ## Teaching an agent the verbs
 
-The binary carries an agent-facing skill — the recall-before-assert loop, a verb
-cheat-sheet, and rules for good claims, syntheses, and retractions — stamped with
-its own version so skill and verbs cannot drift. This is the recommended setup for
+The binary carries two agent-facing skills, stamped with its own version so
+skills and verbs cannot drift: `particulars` — the recall-before-assert loop, a
+verb cheat-sheet, and rules for good claims and retractions — and
+`particulars-reconcile` — syntheses, conflicts, and tensions held open, which a
+harness loads only when there is reconciling to do. This is the recommended setup for
 any harness with a shell; for one without, see
-[Use from Claude Desktop](#use-from-claude-desktop-or-any-mcp-client). Install it
-for your harness:
+[Use from Claude Desktop](#use-from-claude-desktop-or-any-mcp-client). Install both
+for your harness (`<s>` is each skill's name):
 
 | `--harness` | Writes | Read by |
 |---|---|---|
-| `claude` (default) | `.claude/skills/particulars/SKILL.md` | Claude Code, GitHub Copilot |
-| `copilot` | `.github/skills/particulars/SKILL.md` | GitHub Copilot |
-| `agents` | `.agents/skills/particulars/SKILL.md` | GitHub Copilot; the vendor-neutral Agent Skills location |
-| `cursor` | `.cursor/rules/particulars.mdc` | Cursor |
-| `agents-md` | a marker-bounded section in `AGENTS.md` (`--file` to retarget, e.g. `GEMINI.md`) | Codex, Jules, Gemini CLI, Windsurf, Zed, Cursor, Copilot, … |
+| `claude` (default) | `.claude/skills/<s>/SKILL.md` | Claude Code, GitHub Copilot |
+| `copilot` | `.github/skills/<s>/SKILL.md` | GitHub Copilot |
+| `agents` | `.agents/skills/<s>/SKILL.md` | GitHub Copilot; the vendor-neutral Agent Skills location |
+| `cursor` | `.cursor/rules/<s>.mdc` | Cursor |
+| `agents-md` | one marker-bounded section in `AGENTS.md` holding both (`--file` to retarget, e.g. `GEMINI.md`) | Codex, Jules, Gemini CLI, Windsurf, Zed, Cursor, Copilot, … |
 
 ```sh
 particulars skill install                      # Claude Code (and Copilot)
@@ -134,20 +136,26 @@ particulars skill install --harness cursor     # Cursor rule
 particulars skill install --harness agents-md  # section in AGENTS.md; the rest of the file is untouched
 particulars skill install --user               # personal location (claude/copilot/agents presets)
 particulars skill show --harness agents-md     # print any variant to pipe elsewhere
+particulars skill show --skill particulars-reconcile
 ```
+
+`--skill <name>` narrows `install` or `show` to one skill. After upgrading from a
+release with a single skill, run `skill install` again: `--check` reports
+`particulars-reconcile` as `missing` until you do.
 
 **GitHub Copilot reads all three skills directories** (`.claude/skills`,
 `.github/skills`, `.agents/skills`) — install to exactly one, or it loads the
-skill twice; `install` warns if it sees a second. For a repository serving
-several harnesses, `agents` is the neutral choice. `--dir <path>` writes a plain
-`SKILL.md` anywhere (not useful for Cursor, which ignores `.md` in its rules
+skills twice; `install` warns if it sees a second. For a repository serving
+several harnesses, `agents` is the neutral choice. `--dir <path>` writes one
+skill's plain `SKILL.md` anywhere (the core unless `--skill` names another) (not useful for Cursor, which ignores `.md` in its rules
 directory).
 
 `install` never overwrites a skill file it did not write (pass `--force` once if
 you copied it by hand before v0.2.1), and in `AGENTS.md` it owns only the region
 between its markers. `skill install --check` verifies without writing (exit 4 on
-drift) — handy in CI. The canonical text lives at
-[`skills/particulars/SKILL.md`](skills/particulars/SKILL.md).
+drift) — handy in CI. The canonical texts live at
+[`skills/particulars/SKILL.md`](skills/particulars/SKILL.md) and
+[`skills/particulars-reconcile/SKILL.md`](skills/particulars-reconcile/SKILL.md).
 
 For a zero-setup remote session, commit a `.dkf` pointer and add the Claude Code
 `SessionStart` hook from

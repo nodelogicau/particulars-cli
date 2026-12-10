@@ -14,13 +14,13 @@ decision. It comes down to whether your harness already has a shell.
 | | Always in context | When knowledge work happens |
 |---|---|---|
 | MCP server | ~4,900 tokens (11 tool schemas ≈ 2,600, instructions ≈ 2,300) | the same |
-| Skill + CLI | ~86 tokens (the skill's frontmatter description) | ~2,300 tokens (the body loads when triggered) |
+| Skill + CLI | ~180 tokens (the two skills' frontmatter descriptions) | the core body loads when triggered; the reconcile body (about a fifth of the text) loads only when reconciling |
 
 **Use the skill and the CLI in harnesses that have a shell** — Claude Code,
 Cursor's agent, Codex:
 
 - The tool definitions and instructions are loaded in *every* session, whether or
-  not it touches knowledge; the skill stays collapsed to its description until
+  not it touches knowledge; each skill stays collapsed to its description until
   something triggers it.
 - The shell composes: `particulars recall X --json | jq …`, a heredoc into
   `--content-file -`, a loop over ids, `conflicts --json` piped into a check.
@@ -183,8 +183,10 @@ it.
 ## What the model is told
 
 The `initialize` instructions carry four things, in this order: a short
-preamble that maps the skill's `particulars` commands to this server's tools;
-the skill body, which states the general discipline; this workspace's
+preamble that maps the skills' `particulars` commands to this server's tools;
+the skill bodies — `particulars`, then `particulars-reconcile` — which state
+the general discipline (instructions have no progressive disclosure, so both
+travel); this workspace's
 register, which states what it already uses; and the workspace conventions,
 which are a person's commentary on those facts and so are read last.
 

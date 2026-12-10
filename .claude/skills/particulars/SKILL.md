@@ -5,10 +5,10 @@ license: MIT
 compatibility: Requires the `particulars` binary on PATH and a DKF workspace (a directory containing dkf.yaml). Shell access required.
 metadata:
   author: nodelogicau
-  version: "0.24.0"
+  version: "dev"
   format: dkf/0.1
 ---
-<!-- installed by particulars 0.24.0; regenerate with: particulars skill install -->
+<!-- installed by particulars dev; regenerate with: particulars skill install -->
 
 You are the author of a knowledge base that humans review through git pull
 requests. `particulars` stores what you learn as YAML files; you do the
@@ -55,6 +55,12 @@ Recall and find **before** you assert. Duplicated or contradicted claims are not
 contradiction is signal in this format — but an unreconciled pile is noise for
 the reviewer. If what you learned extends or contradicts a `current` synthesis,
 prefer a new synthesis over another loose claim.
+
+Reconciling — writing a synthesis, reading `conflicts`, `unresolved`, `open`
+and `lineage`, holding a tension open — is taught by the
+`particulars-reconcile` skill. Read it before you write a synthesis. Where
+this text reaches you as one document (an `AGENTS.md` section, MCP server
+instructions), it follows below.
 
 Pass `--entry-limit 5` routinely: it keeps the `current` synthesis first, then
 unsynthesised entries, then (by `--query`) matching ones, and reports how many
@@ -113,12 +119,6 @@ does it (`--harness copilot|agents|cursor|agents-md` for others; `skill --help`)
 A source needs at least one of `author` or `harness`, so an agent acting alone is
 valid; syntheses always need `harness`.
 
-**In zsh, brace every id you follow with a colon:** write `--input "${id}:thesis"`,
-not `--input "$id:thesis"`. Quoting is not enough — zsh applies the `:t` history
-modifier inside double quotes too, so `"$id:thesis"` silently becomes
-`clm_0191abchesis` and the call fails on an unparseable input. `"${id}"` and
-`"$id":thesis` are both safe; bash is unaffected. Pass one `--input` per input.
-
 ## Verbs
 
 | Do | Command |
@@ -127,7 +127,6 @@ modifier inside double quotes too, so `"$id:thesis"` silently becomes
 | Create a thing | `particulars particular define --label "<label>" [--uri <uri>] [--alias <a>]... --json` → `{particular, created}` |
 | Record a fact | `particulars claim assert --subject "<thing>" --content "<statement>" --evidential observed\|inferred\|held --document <evidence> [--document-author <who>] [--basis <id>]... [--topic <t>]... [--confidence 0..1] [--scope personal\|organisation\|public] --json` |
 | Multi-line content | add `--content-file -` and pipe the text on stdin (instead of `--content`) |
-| Reconcile | `particulars synthesis create --subject "<thing>" --input <id>:thesis --input <id>:antithesis [--input <id>:thesis:qualifying] [--method positions --concludes true\|false] --unresolved "<what remains open>" --content "<resolution with reasoning>" --json` → `{synthesis, settles}` |
 | What is believed | `particulars recall "<thing>" --entry-limit 5 [--topic <t>]... [--scope <s>] --json` → `{entries: [...], open, omitted}`, oldest first, `current: true` on the live synthesis, `open: true` on a tension held open |
 | Search by words | `particulars recall --query "<words or question>" --entry-limit 5 [--limit <n>] --json` → `{particulars: [{particular, resolution, entries, omitted}], omitted}`; use when you don't know the thing's name — it matches labels, aliases, and content (any word), exact names first, matching entries `matched: true`, 10 particulars unless `--limit`. Prefer `recall "<thing>"` when you know the name |
 | Record unless already recorded | `particulars claim assert … --unless-found "<distinctive words>" --json` → the claim with `asserted: true`, or, when an entry on the particular already contains every word, `{asserted: false, found: {entries, count, omitted}}` and nothing written (exit 0) |
@@ -136,10 +135,8 @@ modifier inside double quotes too, so `"$id:thesis"` silently becomes
 | Across things | `particulars recall --topic <t> --json` |
 | What the workspace already uses | `particulars register --json` → `{particulars: [...], topics: [...]}`; read once before choosing a subject or a tag |
 | Which tags exist | `particulars topics ["<thing>"] --json` → `{topics: [{topic, assertions, particulars}]}`; check before inventing a new tag |
-| Why is it believed | `particulars lineage <id> [--depth <n>] --json` → nested tree of inputs with roles, and of each inferred claim's `basis` |
 | What needs work | `particulars conflicts ["<thing>"] --json` → `{reports: [{particular, current, unsynthesised, stale, open, priority}]}`; `open` is never work |
 | What is still open | `particulars unresolved ["<thing>"] [--include-none] --json` → `{entries: [{particular, synthesis, timestamp, unresolved, unsynthesised}]}`; each current synthesis's `unresolved`, oldest first — the questions the belief admits, beside the structure `conflicts` reports. `None identified` is hidden unless `--include-none` |
-| Tensions held | `particulars open ["<thing>"] [--scope <s>] --json` → `{entries: [{particular, synthesis, timestamp, current, inputs, unresolved}]}`; every `positions` synthesis held open with `--concludes false`, longest held first — what the person is choosing to keep open, to revisit with them, not to settle |
 | Show the shape | `particulars export --format mermaid --subject "<thing>" [--depth 2] [--include-retracted]` → a diagram to paste into a PR (`--format dot` for Graphviz) |
 | Withdraw | `particulars retract <id> --reason "<why>" [--kind defect\|supersession\|provenance-failure] [--superseded-by <id>] --json` — claims, syntheses, merges, or promotions; append-only, never deletes (`claim retract` is a deprecated alias) |
 | Share it wider | `particulars publish <id>... --scope organisation\|public [--reason "<why>"] --json` — ids only; widens, never narrows, never cascades to a synthesis's inputs |
@@ -233,47 +230,6 @@ On failure stderr carries `{"error": {"code", "message"}}`.
 - If `define` returns `created: false`, you hit an existing particular — check it is the one you meant.
 - Things with a global identifier get it: `--uri https://www.wikidata.org/entity/Q42`, an ORCID, a GitHub URL for a repo or file.
 - Ambiguous subjects exit 2 listing candidate ids; retry with the id.
-
-## Rules for syntheses
-
-- Roles say how inputs relate: the belief being challenged is `thesis`, the challenger is `antithesis`; supporting context is `thesis:qualifying`.
-- `--method` names the kind of question at issue: `reconciliation` — the inputs
-  disagreed about a fact, and this settles it (the default); `qualification` —
-  each is true in a different context; `positions` — they disagree in a way no
-  evidence settles. Two conflicting `held` claims still want a synthesis — a
-  `positions` one. The label changes what the work is, not whether there is work.
-- A `positions` synthesis must say whether it concludes. `--concludes true`
-  when it reaches a judgement (and its `--unresolved` says what would change
-  it); `--concludes false` when the person keeps the tension and has chosen
-  nothing — a want and its opposite, both held. Never pick a side for them to
-  make the conflict go away: holding it is an answer, and `conflicts` stops
-  reporting it.
-- A held-open synthesis stays in `open` even after a later, unrelated
-  synthesis cites it. A `positions` synthesis with `--concludes true` that
-  cites an open one **settles** it, and the result names it under `settles`.
-  Before writing one over a synthesis recall marks `open: true`, check with the
-  person — or write `--concludes false` to carry the tension forward.
-- In recall, a `current` that is also `open: true` is **held open**: the latest
-  word on the thing, not a belief about it. Say so rather than reporting it as
-  what is believed.
-- To revisit held tensions, `particulars open` lists them across the
-  workspace. Raise one with the person; settling it is their judgement.
-- A synthesis declares no `--evidential`: it is backed by argument from its
-  inputs, which is what a synthesis is.
-- The `content` carries the **reasoning**, not just the verdict — a future reader (or you) inherits the chain, not only the conclusion.
-- `--unresolved` is mandatory. State what you could not settle, or use the exact conventional string `"None identified"` — never pad it.
-- `current` is chosen by `--timestamp` then id, so a backdated synthesis does not displace a newer one.
-- A synthesis is a claim: it can be cited as an input, recalled, and retracted. `conflicts` marks a synthesis **stale** when one of its inputs is retracted; re-synthesise rather than editing.
-- **A synthesis does not inherit its inputs' scope.** If you reconcile
-  `personal` claims into an `organisation` synthesis, the claims stay withheld
-  but your reasoning is shared — and your `content` may restate them. This is
-  permitted, not an error; `validate` warns (`scope_wider_than_inputs`) and so
-  does `synthesis create`. Three ways out, in the order usually worth trying:
-  **promote the inputs** (`particulars publish <id>… --scope <s>`), which keeps
-  the conclusion shareable and its evidence with it; write the synthesis at the
-  narrowest input's scope, which demotes the conclusion; or keep the wider
-  synthesis free of what the narrower inputs actually say.
-- The tool does not judge contradiction. `unsynthesised` means "not yet reconciled into the current belief"; you decide whether it conflicts or merely extends. `recall` marks each entry `current` or `unsynthesised` so you can see this without running `conflicts`.
 - Merged particulars are one class: `recall`/`conflicts` on any member cover all members, and each entry keeps its own `subject`.
 
 ## Retraction
@@ -336,9 +292,5 @@ particulars claim assert --subject "Billing Service" \
   --topic billing --confidence 0.9 --json
 # → clm_B
 
-particulars synthesis create --subject "Billing Service" \
-  --input clm_A:thesis --input clm_B:antithesis \
-  --unresolved "Whether on-demand generation was ever live, or the earlier claim was mistaken." \
-  --content "Invoice generation moved from on-demand to a nightly 02:00 UTC cron (src/billing/cron.go:14). The earlier on-demand claim predates commit 3f9c2 which added the cron; treat nightly as current." \
-  --json
+# → clm_B disputes clm_A: reconcile them (the particulars-reconcile skill).
 ```

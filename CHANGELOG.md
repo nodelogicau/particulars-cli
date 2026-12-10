@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **The agent skill is now two: `particulars` and `particulars-reconcile`.**
+  - **What moved:** the rules for syntheses, `open`, `lineage`, the zsh
+    `--input` caution and the reconcile example now live in
+    `particulars-reconcile`. The core keeps the loop, including `conflicts`,
+    `unresolved` and `synthesis create`, and points to the new skill. No rule
+    changed.
+  - **Why:** Agent Skills harnesses load a skill's body only when its
+    description matches. Recording a fact no longer loads every synthesis
+    rule, and reconciling has its own trigger.
+  - **Install:** `skill install` writes both for every preset, with one
+    directory or `.mdc` rule per skill. `agents-md` keeps one section holding
+    both. MCP instructions and the `particulars-discipline` prompt carry both
+    bodies, core first. The plugin package ships both.
+  - **`--skill <name>`** narrows `skill show` and `skill install` to one skill.
+    `skill show` still prints `particulars` by default.
+  - **Upgrade:** run `particulars skill install` again. Until you do,
+    `skill install --check` exits 4 with `particulars-reconcile` `missing`.
+  - **BREAKING (JSON):** a default `skill install --json` now yields two
+    targets, so a target's `path`, `created` and so on appear only under
+    `targets`. The top-level copy remains when exactly one target results.
+    Every target carries `skill`.
 - **Check and assert in one call: `claim assert --unless-found` and MCP
   `claim_assert_new`.** Pass the claim's distinctive words.
   - **When nothing is recorded:** the claim is written as usual, and the

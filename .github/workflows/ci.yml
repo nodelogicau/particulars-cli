@@ -24,7 +24,7 @@ jobs:
           cache: true
       - run: go build ./...
       - run: go test ./... -count=1
-      - name: Installed skill matches the binary
+      - name: Installed skills match the binary
         if: runner.os != 'Windows'
         run: |
           go build -o /tmp/particulars ./cmd/particulars
@@ -76,10 +76,12 @@ jobs:
       # a green build is most of the assertion; this checks the skill is the
       # binary's own.
       - run: make build VERSION=v0.0.0-ci && PARTICULARS_BIN=dist/particulars make plugin VERSION=v0.0.0-ci
-      - name: Packaged skill matches skill show
+      - name: Packaged skills match skill show
         run: |
           mkdir -p /tmp/plugin && unzip -q dist/particulars-0.0.0-ci-plugin.zip -d /tmp/plugin
-          dist/particulars skill show | diff - /tmp/plugin/skills/particulars/SKILL.md
+          for s in particulars particulars-reconcile; do
+            dist/particulars skill show --skill "$s" | diff - "/tmp/plugin/skills/$s/SKILL.md"
+          done
           test ! -e /tmp/plugin/mcp.json
 
   cross:

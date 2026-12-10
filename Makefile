@@ -45,7 +45,7 @@ cross:
 		GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o $$out ./cmd/particulars || exit 1; \
 	done
 
-# Regenerate the repo's own installed skill copy from the embedded one. Built
+# Regenerate the repo's own installed skill copies from the embedded set. Built
 # as VERSION=dev so the committed stamp never churns.
 skill:
 	$(MAKE) build VERSION=dev

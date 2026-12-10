@@ -19,6 +19,7 @@ import (
 
 	"github.com/nodelogicau/particulars-cli/internal/query"
 	"github.com/nodelogicau/particulars-cli/internal/store"
+	skill "github.com/nodelogicau/particulars-cli/skills"
 )
 
 type harness struct {
@@ -119,6 +120,15 @@ func TestInstructionsAndPrompt(t *testing.T) {
 	ins := h.cs.InitializeResult().Instructions
 	if !strings.Contains(ins, h.ws.Root) || !strings.Contains(ins, "Recall and find **before** you assert") {
 		t.Errorf("instructions:\n%s", ins[:200])
+	}
+	// Every skill body, core first, before the register.
+	core, rec := strings.Index(ins, string(skill.Core().Body())), -1
+	if r, ok := skill.ByName("particulars-reconcile"); ok {
+		rec = strings.Index(ins, string(r.Body()))
+	}
+	reg := strings.Index(ins, "## This workspace's particulars and topics")
+	if core < 0 || rec <= core || reg <= rec {
+		t.Errorf("skill bodies out of place: core %d, reconcile %d, register %d", core, rec, reg)
 	}
 	ps, err := h.cs.ListPrompts(context.Background(), nil)
 	if err != nil || len(ps.Prompts) != 1 || ps.Prompts[0].Name != PromptName {
