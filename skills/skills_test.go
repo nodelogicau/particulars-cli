@@ -185,8 +185,9 @@ func TestReconcileSplit(t *testing.T) {
 			t.Errorf("core should keep %q", want)
 		}
 	}
-	if !strings.Contains(strings.SplitN(strings.TrimSpace(rb), "\n\n", 2)[0], "extends the `particulars` skill") {
-		t.Error("reconcile should open by naming the skill it extends")
+	opening := strings.SplitN(strings.TrimSpace(rb), "\n\n", 2)[0]
+	if !strings.Contains(opening, "extends the `particulars` skill") || !strings.Contains(opening, "read it first") {
+		t.Error("reconcile should open by naming the skill it extends and saying to read it first")
 	}
 	for _, want := range []string{"--concludes false", "settles", "open: true"} {
 		if !strings.Contains(rb, want) {

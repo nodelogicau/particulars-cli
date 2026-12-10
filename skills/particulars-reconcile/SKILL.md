@@ -12,7 +12,9 @@ metadata:
 This skill extends the `particulars` skill: it assumes that skill's loop
 (register, resolve, recall, find, assert) and its setup, and covers what
 comes after — reconciling claims that disagree, or that extend the current
-belief, into a synthesis a reviewer can follow.
+belief, into a synthesis a reviewer can follow. If the `particulars` skill is
+not already loaded, read it first: reconciling often means asserting a new
+claim, and the rules for good claims are there.
 
 `conflicts` reports what is not yet reconciled, `unresolved` what the current
 belief admits is open, `open` what the person has chosen to keep in tension,
