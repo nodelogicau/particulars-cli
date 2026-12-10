@@ -779,20 +779,31 @@ func TestSkillShowAndInstall(t *testing.T) {
 		t.Errorf("show --json: %v", sj.js["version"])
 	}
 
-	// Fresh project install.
+	// Fresh project install writes the whole set; one skill per target.
 	r := run(t, "", "skill", "install", "--json")
 	target := filepath.Join(work, ".claude", "skills", "particulars", "SKILL.md")
-	if r.code != 0 || r.js["created"] != true || r.js["path"] != target {
+	if r.code != 0 || len(r.js["targets"].([]any)) != 2 || r.js["path"] != nil {
 		t.Fatalf("install: %+v", r)
+	}
+	for i, name := range []string{"particulars", "particulars-reconcile"} {
+		tg := r.js["targets"].([]any)[i].(map[string]any)
+		want := filepath.Join(work, ".claude", "skills", name, "SKILL.md")
+		if tg["created"] != true || tg["path"] != want || tg["skill"] != name {
+			t.Errorf("target %d: %+v", i, tg)
+		}
+		got, _ := os.ReadFile(want)
+		if s := run(t, "", "skill", "show", "--skill", name); string(got) != s.stdout {
+			t.Errorf("%s: installed content should equal show --skill", name)
+		}
 	}
 	got, _ := os.ReadFile(target)
 	if string(got) != show.stdout {
 		t.Error("installed content should equal show")
 	}
-	if r := run(t, "", "skill", "install", "--json"); r.code != 0 || r.js["unchanged"] != true {
+	if r := run(t, "", "skill", "install", "--json"); r.code != 0 || r.js["targets"].([]any)[0].(map[string]any)["unchanged"] != true || r.js["targets"].([]any)[1].(map[string]any)["unchanged"] != true {
 		t.Errorf("reinstall: %+v", r)
 	}
-	if r := run(t, "", "skill", "install", "--check", "--json"); r.code != 0 || r.js["status"] != "ok" {
+	if r := run(t, "", "skill", "install", "--check", "--json"); r.code != 0 || r.js["targets"].([]any)[1].(map[string]any)["status"] != "ok" {
 		t.Errorf("check ok: %+v", r)
 	}
 
@@ -800,17 +811,17 @@ func TestSkillShowAndInstall(t *testing.T) {
 	older := strings.Replace(string(got), "installed by particulars dev;", "installed by particulars 0.1.0;", 1)
 	older = strings.Replace(older, "version: \"dev\"", "version: \"0.1.0\"", 1)
 	_ = os.WriteFile(target, []byte(older), 0o644)
-	if r := run(t, "", "skill", "install", "--check", "--json"); r.code != 0 || r.js["status"] != "ok" {
+	if r := run(t, "", "skill", "install", "--skill", "particulars", "--check", "--json"); r.code != 0 || r.js["status"] != "ok" {
 		t.Errorf("check should mask versions: %+v", r)
 	}
-	if r := run(t, "", "skill", "install", "--json"); r.code != 0 || r.js["updated"] != true {
+	if r := run(t, "", "skill", "install", "--skill", "particulars", "--json"); r.code != 0 || r.js["updated"] != true {
 		t.Errorf("update own older file: %+v", r)
 	}
 
 	// Body drift → check 4 differs; nothing written.
 	drift := strings.Replace(string(got), "## The loop", "## The loop (edited)", 1)
 	_ = os.WriteFile(target, []byte(drift), 0o644)
-	r = run(t, "", "skill", "install", "--check", "--json")
+	r = run(t, "", "skill", "install", "--skill", "particulars", "--check", "--json")
 	if r.code != 4 || r.js["status"] != "differs" {
 		t.Errorf("check drift: %+v", r)
 	}
@@ -820,22 +831,22 @@ func TestSkillShowAndInstall(t *testing.T) {
 
 	// Foreign (hand-written) file: refused without --force, check says foreign.
 	_ = os.WriteFile(target, []byte("# my own skill\n"), 0o644)
-	r = run(t, "", "skill", "install", "--json")
+	r = run(t, "", "skill", "install", "--skill", "particulars", "--json")
 	if r.code != 1 || r.errCode(t) != "conflict" || !strings.Contains(r.stderr, "--force") {
 		t.Errorf("foreign refusal: %+v", r)
 	}
 	if now, _ := os.ReadFile(target); string(now) != "# my own skill\n" {
 		t.Error("foreign file must be untouched")
 	}
-	if r := run(t, "", "skill", "install", "--check", "--json"); r.code != 4 || r.js["status"] != "foreign" {
+	if r := run(t, "", "skill", "install", "--skill", "particulars", "--check", "--json"); r.code != 4 || r.js["status"] != "foreign" {
 		t.Errorf("check foreign: %+v", r)
 	}
-	if r := run(t, "", "skill", "install", "--force", "--json"); r.code != 0 || r.js["updated"] != true {
+	if r := run(t, "", "skill", "install", "--skill", "particulars", "--force", "--json"); r.code != 0 || r.js["updated"] != true {
 		t.Errorf("force: %+v", r)
 	}
 
 	// --user and --dir targets; mutual exclusion; missing check.
-	if r := run(t, "", "skill", "install", "--user", "--json"); r.code != 0 || r.js["path"] != filepath.Join(home, ".claude", "skills", "particulars", "SKILL.md") {
+	if r := run(t, "", "skill", "install", "--skill", "particulars", "--user", "--json"); r.code != 0 || r.js["path"] != filepath.Join(home, ".claude", "skills", "particulars", "SKILL.md") {
 		t.Errorf("user: %+v", r)
 	}
 	if r := run(t, "", "skill", "install", "--dir", filepath.Join(work, "tmp", "skills"), "--json"); r.code != 0 || r.js["path"] != filepath.Join(work, "tmp", "skills", "SKILL.md") {
@@ -911,7 +922,7 @@ func TestSkillHarnessPresets(t *testing.T) {
 
 	// Copilot preset writes the same content as claude.
 	claude := run(t, "", "skill", "show")
-	r := run(t, "", "skill", "install", "--harness", "copilot", "--json")
+	r := run(t, "", "skill", "install", "--harness", "copilot", "--skill", "particulars", "--json")
 	if r.code != 0 || r.js["created"] != true || r.js["harness"] != "copilot" || r.js["path"] != filepath.Join(work, ".github", "skills", "particulars", "SKILL.md") {
 		t.Fatalf("copilot: %+v", r)
 	}
@@ -919,17 +930,17 @@ func TestSkillHarnessPresets(t *testing.T) {
 		t.Error("copilot content should equal claude's")
 	}
 	// Duplicate-location warning when a second Copilot-readable location is installed.
-	r = run(t, "", "skill", "install", "--harness", "claude", "--json")
+	r = run(t, "", "skill", "install", "--harness", "claude", "--skill", "particulars", "--json")
 	if r.code != 0 || len(r.js["warnings"].([]any)) != 1 || !strings.Contains(r.js["warnings"].([]any)[0].(string), ".github/skills/particulars/SKILL.md") {
 		t.Errorf("duplicate warning: %+v", r.js["warnings"])
 	}
 	// Neutral location, user scope.
-	r = run(t, "", "skill", "install", "--harness", "agents", "--user", "--json")
+	r = run(t, "", "skill", "install", "--harness", "agents", "--skill", "particulars", "--user", "--json")
 	if r.code != 0 || r.js["path"] != filepath.Join(home, ".agents", "skills", "particulars", "SKILL.md") || len(r.js["warnings"].([]any)) != 0 {
 		t.Errorf("agents --user: %+v", r)
 	}
 	// Cursor rule.
-	r = run(t, "", "skill", "install", "--harness", "cursor", "--json")
+	r = run(t, "", "skill", "install", "--harness", "cursor", "--skill", "particulars", "--json")
 	mdc := filepath.Join(work, ".cursor", "rules", "particulars.mdc")
 	if r.code != 0 || r.js["path"] != mdc {
 		t.Fatalf("cursor: %+v", r)
@@ -943,7 +954,7 @@ func TestSkillHarnessPresets(t *testing.T) {
 	}
 	// Several presets at once.
 	r = run(t, "", "skill", "install", "--harness", "claude", "--harness", "cursor", "--json")
-	if r.code != 0 || len(r.js["targets"].([]any)) != 2 {
+	if r.code != 0 || len(r.js["targets"].([]any)) != 4 {
 		t.Errorf("multi: %+v", r.js)
 	}
 	// Flag combinations.
@@ -954,6 +965,9 @@ func TestSkillHarnessPresets(t *testing.T) {
 		{"--file", "AGENTS.md"},
 		{"--harness", "nope"},
 		{"--dir", "x", "--harness", "claude"},
+		{"--skill", "nope"},
+		{"--harness", "agents-md", "--skill", "particulars"},
+		{"--dir", "x", "--skill", "particulars", "--skill", "particulars-reconcile"},
 	} {
 		if r := run(t, "", append([]string{"skill", "install"}, append(args, "--json")...)...); r.code != 2 {
 			t.Errorf("%v should exit 2, got %d", args, r.code)
@@ -2176,5 +2190,90 @@ func TestValidateReadsForeignHashes(t *testing.T) {
 		"--document", "note.md", "--document-hash", "SHA-256:"+strings.Repeat("ab", 32), "--json")
 	if r.code == 0 || !strings.Contains(r.stderr, "sha256:"+strings.Repeat("ab", 32)) {
 		t.Errorf("non-canonical --document-hash should be refused naming the canonical form: %+v", r)
+	}
+}
+
+func TestSkillSet(t *testing.T) {
+	work := t.TempDir()
+	t.Chdir(work)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("DKF_WORKSPACE", "")
+	core := filepath.Join(work, ".claude", "skills", "particulars", "SKILL.md")
+	rec := filepath.Join(work, ".claude", "skills", "particulars-reconcile", "SKILL.md")
+
+	// show --skill selects; JSON names the skill; unknown is a usage error.
+	if r := run(t, "", "skill", "show", "--skill", "particulars-reconcile"); r.code != 0 || !strings.Contains(r.stdout, "name: particulars-reconcile") {
+		t.Errorf("show reconcile: %+v", r)
+	}
+	if r := run(t, "", "skill", "show", "--json"); r.js["skill"] != "particulars" {
+		t.Errorf("show --json skill: %+v", r.js)
+	}
+	if r := run(t, "", "skill", "show", "--skill", "nope"); r.code != 2 {
+		t.Errorf("unknown skill: %d", r.code)
+	}
+	if r := run(t, "", "skill", "show", "--harness", "agents-md", "--skill", "particulars"); r.code != 2 {
+		t.Errorf("agents-md with --skill: %d", r.code)
+	}
+	if r := run(t, "", "skill", "show", "--harness", "cursor", "--skill", "particulars-reconcile"); r.code != 0 || !strings.Contains(r.stdout, "This skill extends") {
+		t.Errorf("cursor reconcile rule: %+v", r)
+	}
+	sec := run(t, "", "skill", "show", "--harness", "agents-md", "--json")
+	if _, has := sec.js["skill"]; has || !strings.Contains(sec.js["content"].(string), "\n### particulars-reconcile — reconciling knowledge\n") {
+		t.Errorf("agents-md section should hold the set and name no skill: %+v", sec.js["skill"])
+	}
+
+	// One skill selected: only its file, flattened shape.
+	r := run(t, "", "skill", "install", "--skill", "particulars-reconcile", "--json")
+	if r.code != 0 || r.js["path"] != rec || r.js["skill"] != "particulars-reconcile" || r.js["created"] != true {
+		t.Fatalf("one skill: %+v", r)
+	}
+	if _, err := os.Stat(core); err == nil {
+		t.Error("core should not be written when only reconcile is selected")
+	}
+
+	// Installed before the split: core only → check reports reconcile missing.
+	_ = os.Remove(rec)
+	run(t, "", "skill", "install", "--skill", "particulars", "--json")
+	r = run(t, "", "skill", "install", "--check", "--json")
+	if r.code != 4 {
+		t.Fatalf("pre-split check should exit 4: %+v", r)
+	}
+	ts := r.js["targets"].([]any)
+	if ts[0].(map[string]any)["status"] != "ok" || ts[1].(map[string]any)["status"] != "missing" || ts[1].(map[string]any)["skill"] != "particulars-reconcile" {
+		t.Errorf("pre-split statuses: %+v", ts)
+	}
+	// Upgrading: core unchanged/updated, reconcile created.
+	r = run(t, "", "skill", "install", "--json")
+	if r.code != 0 || r.js["targets"].([]any)[1].(map[string]any)["created"] != true {
+		t.Errorf("upgrade: %+v", r)
+	}
+
+	// Cursor writes one rule per skill.
+	r = run(t, "", "skill", "install", "--harness", "cursor", "--json")
+	if r.code != 0 || r.js["targets"].([]any)[1].(map[string]any)["path"] != filepath.Join(work, ".cursor", "rules", "particulars-reconcile.mdc") {
+		t.Errorf("cursor set: %+v", r)
+	}
+
+	// Copilot warning names each skill's other location.
+	r = run(t, "", "skill", "install", "--harness", "copilot", "--json")
+	ws := r.js["warnings"].([]any)
+	if r.code != 0 || len(ws) != 2 || !strings.Contains(ws[0].(string), ".claude/skills/particulars/SKILL.md") || !strings.Contains(ws[1].(string), ".claude/skills/particulars-reconcile/SKILL.md") {
+		t.Errorf("per-skill warnings: %+v", ws)
+	}
+
+	// User scope writes both.
+	run(t, "", "skill", "install", "--user", "--json")
+	for _, n := range []string{"particulars", "particulars-reconcile"} {
+		if _, err := os.Stat(filepath.Join(home, ".claude", "skills", n, "SKILL.md")); err != nil {
+			t.Errorf("user %s: %v", n, err)
+		}
+	}
+
+	// --dir with one named skill.
+	r = run(t, "", "skill", "install", "--dir", filepath.Join(work, "d"), "--skill", "particulars-reconcile", "--json")
+	if got, _ := os.ReadFile(filepath.Join(work, "d", "SKILL.md")); r.code != 0 || !strings.Contains(string(got), "name: particulars-reconcile") {
+		t.Errorf("--dir --skill: %+v", r)
 	}
 }

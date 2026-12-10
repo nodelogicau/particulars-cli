@@ -4,8 +4,9 @@
 #
 #   scripts/build-plugin.sh <version> <dist-dir>
 #
-# The main skill is rendered by the binary itself (`skill show`), so the packaged
-# copy carries this release's version stamp and marker and cannot drift from it.
+# The binary's skills are rendered by the binary itself (`skill show --skill`),
+# so each packaged copy carries this release's version stamp and marker and
+# cannot drift from it.
 # PARTICULARS_BIN names a host binary to render with; otherwise one is built
 # here with the release version. Validates the staged package and writes no zip
 # when any check fails.
@@ -29,18 +30,25 @@ if [ -z "$BIN" ]; then
       -o "$BIN" ./cmd/particulars )
 fi
 
+# The binary's skill set, in order; `particulars skill --help` lists it.
+BINARY_SKILLS="particulars particulars-reconcile"
+
 PKG="$STAGE/pkg"
-mkdir -p "$PKG/skills/particulars" "$PKG/skills/setup" "$PKG/assets"
+mkdir -p "$PKG/skills/setup" "$PKG/assets"
 sed "s/__VERSION__/${VERSION}/g" "$HERE/plugin/plugin.json.tmpl" > "$PKG/plugin.json"
-"$BIN" skill show > "$PKG/skills/particulars/SKILL.md"
+for s in $BINARY_SKILLS; do
+  mkdir -p "$PKG/skills/$s"
+  "$BIN" skill show --skill "$s" > "$PKG/skills/$s/SKILL.md"
+done
 cp "$HERE/plugin/skills/setup/SKILL.md" "$PKG/skills/setup/SKILL.md"
 cp "$HERE/bundle/icon.png" "$PKG/assets/icon.png"
 
-# Sanity: manifest fields we rely on, every ./ path resolves, both skills have
-# frontmatter, and nothing executable or MCP-shaped slipped in.
-python3 - "$PKG" "$VERSION" <<'EOF'
+# Sanity: manifest fields we rely on, every ./ path resolves, every skill has
+# frontmatter naming its directory, the binary's skills carry this version, and
+# nothing executable or MCP-shaped slipped in.
+python3 - "$PKG" "$VERSION" $BINARY_SKILLS <<'EOF'
 import json, os, re, sys
-pkg, version = sys.argv[1], sys.argv[2]
+pkg, version, binary_skills = sys.argv[1], sys.argv[2], sys.argv[3:]
 def fail(msg):
     sys.exit("build-plugin: " + msg)
 try:
@@ -65,7 +73,7 @@ for p in paths:
     full = os.path.realpath(os.path.join(pkg, p))
     if not full.startswith(os.path.realpath(pkg) + os.sep) or not os.path.isfile(full):
         fail("manifest path %s does not resolve inside the package" % p)
-for name in ("particulars", "setup"):
+for name in binary_skills + ["setup"]:
     text = open(os.path.join(pkg, "skills", name, "SKILL.md")).read()
     fm = re.match(r"---\n(.*?)\n---\n", text, re.S)
     if not fm:
@@ -74,8 +82,8 @@ for name in ("particulars", "setup"):
         fail("skills/%s/SKILL.md frontmatter name is not %s" % (name, name))
     if not re.search(r"^description: \S", fm.group(1), re.M):
         fail("skills/%s/SKILL.md has no description" % name)
-    if name == "particulars" and not re.search(r'^\s+version: "%s"$' % re.escape(version), fm.group(1), re.M):
-        fail("skills/particulars/SKILL.md is not stamped %s; PARTICULARS_BIN is a different version" % version)
+    if name in binary_skills and not re.search(r'^\s+version: "%s"$' % re.escape(version), fm.group(1), re.M):
+        fail("skills/%s/SKILL.md is not stamped %s; PARTICULARS_BIN is a different version" % (name, version))
 for root, _, files in os.walk(pkg):
     for f in files:
         full = os.path.join(root, f)

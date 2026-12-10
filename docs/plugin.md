@@ -9,12 +9,14 @@ assistant to drive the `particulars` CLI and contains no server and no binary.
 particulars-<version>-plugin.zip
 ├── plugin.json                  requires_local_executor: true → "Desktop only"
 ├── skills/particulars/SKILL.md  the same skill `particulars skill show` prints
+├── skills/particulars-reconcile/SKILL.md
+│                                `skill show --skill particulars-reconcile`
 ├── skills/setup/SKILL.md        onboarding: binary and workspace checks
 └── assets/icon.png
 ```
 
-Why a skill and not the MCP server: the skill costs ~86 tokens until something
-triggers it, against ~4,900 for the server's tools in every session (see
+Why a skill and not the MCP server: the skills cost ~180 tokens until something
+triggers them, against ~4,900 for the server's tools in every session (see
 [mcp.md](mcp.md#which-should-i-use--the-mcp-server-or-the-skill-and-cli)), and the
 CLI finds the workspace on every call instead of binding one at startup — which
 matters because a plugin has no folder picker. Plugins with a local MCP server
