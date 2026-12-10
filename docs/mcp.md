@@ -258,6 +258,35 @@ discipline (the same text as the agent skill — recall before you assert, evide
 on every claim, honest `unresolved` on every synthesis). The same text is
 available as the prompt `particulars-discipline` for clients that surface prompts.
 
+### Skills extension
+
+The server also implements the MCP
+[Skills extension](https://modelcontextprotocol.io/extensions/skills/overview)
+(`io.modelcontextprotocol/skills`). A host that supports it can discover the
+two skills, check them against a manifest, and load each one only when a task
+calls for it, the way Claude Code loads the installed skills:
+
+| Method | Returns |
+|---|---|
+| `skills/list` | `skill://particulars/SKILL.md` and `skill://particulars-reconcile/SKILL.md`, each with its frontmatter and a manifest (sha256 `digest` and `size`) |
+| `skills/get` | one entry by URI; `-32602` for a URI the server does not serve |
+| `resources/read` on a `skill://` URI | the file the manifest describes, as `text/markdown` |
+
+- **The served file is written for MCP.** Each file is the skill's frontmatter
+  (stamped with the binary's version, with a `compatibility` line saying no
+  shell is needed), then the same command-to-tool preamble the instructions
+  carry, then the body. A host that loads a skill never sees `particulars …`
+  commands without the tools they map to.
+- **Skill files can be read but are not listed.** `resources/list` still shows
+  only the conventions document, so a client that offers listed resources for
+  attachment doesn't show the skills a second time.
+- **The instructions are unchanged for now.** No host is yet known to load
+  skills through the extension, so the instructions keep carrying both bodies.
+  A host that does support it receives the discipline twice until that changes.
+- **Over HTTP** the server is stateful and negotiates protocol `2025-11-25`. The
+  extension's methods work there too. Over stdio it negotiates `2026-07-28`, the
+  revision the extension is specified against.
+
 ## Tools
 
 DKF specification tools (names and parameters as in the spec; `particular_id`
