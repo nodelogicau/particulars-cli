@@ -12,7 +12,7 @@ The binary SHALL embed an ordered set of agent skills, `particulars` first and t
 - **THEN** only the `particulars-reconcile` body contains it
 
 ### Requirement: The core skill points to the reconcile skill
-The `particulars` body SHALL keep `conflicts`, `unresolved` and `synthesis create` in its loop, and SHALL state that reconciling is taught by the `particulars-reconcile` skill, which should be read before writing a synthesis. The pointer SHALL NOT name a harness-specific loading mechanism. The `particulars-reconcile` body SHALL state that it extends the `particulars` skill and assumes its loop and setup.
+The `particulars` body SHALL keep `conflicts`, `unresolved` and `synthesis create` in its loop, and SHALL state that reconciling is taught by the `particulars-reconcile` skill, which should be read before writing a synthesis. The pointer SHALL NOT name a harness-specific loading mechanism. The `particulars-reconcile` body SHALL state that it extends the `particulars` skill and assumes its loop and setup, and SHALL direct its reader to read the `particulars` skill first when it is not already loaded, because reconciling often means asserting a new claim.
 
 #### Scenario: Pointer present
 - **WHEN** the `particulars` body is read
@@ -20,7 +20,7 @@ The `particulars` body SHALL keep `conflicts`, `unresolved` and `synthesis creat
 
 #### Scenario: Reconcile defers to core
 - **WHEN** the `particulars-reconcile` body is read
-- **THEN** its opening paragraph names the `particulars` skill as the one it extends
+- **THEN** its opening paragraph names the `particulars` skill as the one it extends, and says to read it first when it is not already loaded
 
 ## MODIFIED Requirements
 
