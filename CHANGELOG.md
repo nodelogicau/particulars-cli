@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.25.0 — two skills, served over MCP
 
 - **The MCP server serves its skills over the MCP Skills extension**
   (`io.modelcontextprotocol/skills`).
