@@ -68,4 +68,4 @@
 - [x] 7.2 In Claude Code on a scratch copy of `particulars-knowledge`, ask a capture-only task and confirm only `particulars` loads. Ask to reconcile a reported conflict and confirm `particulars-reconcile` loads and produces a valid synthesis.
 - [x] 7.3 `make plugin VERSION=<test>`: the zip lists five files and both skills diff clean against `skill show`.
 - [x] 7.4 Run `go test ./...`, `golangci-lint run ./...`, `gofmt -l .` and `openspec validate split-reconcile-skill`.
-- [ ] 7.5 After release, re-run `particulars skill install` in each dogfood workspace.
+- [x] 7.5 After release, re-run `particulars skill install` in each dogfood workspace.
