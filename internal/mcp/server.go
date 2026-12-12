@@ -443,9 +443,14 @@ func errResult(err error) *sdk.CallToolResult {
 	}
 }
 
-// withDataText appends a successful tool result's structured content to its
-// text as JSON. Clients such as Claude Desktop hand the model only the text,
-// so without it the model sees the summary ("3 topics") and none of the data.
+// withDataText moves a successful tool result's structured content into its
+// text, as a JSON block after the summary, and drops the structured copy.
+// Clients such as Claude Desktop hand the model only the text, so without the
+// block the model sees the summary ("3 topics") and none of the data (#15).
+// Clients that prefer structured content, such as Claude Code, fall back to
+// the text blocks, so sending the data once halves the result on the wire
+// with nothing lost (#54). No tool declares an output schema, so none needs
+// the structured copy. Error results keep theirs.
 func withDataText(next sdk.MethodHandler) sdk.MethodHandler {
 	return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
 		res, err := next(ctx, method, req)
@@ -455,6 +460,7 @@ func withDataText(next sdk.MethodHandler) sdk.MethodHandler {
 			enc.SetEscapeHTML(false)
 			if enc.Encode(r.StructuredContent) == nil {
 				r.Content = append(r.Content, &sdk.TextContent{Text: strings.TrimSpace(b.String())})
+				r.StructuredContent = nil
 			}
 		}
 		return res, err

@@ -344,9 +344,13 @@ func TestAPIAndMCPOnOneListener(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("open_list: %v %v", err, res)
 	}
-	b, _ := json.Marshal(res.StructuredContent)
+	if res.StructuredContent != nil || len(res.Content) != 2 {
+		t.Fatalf("open_list: want a summary and a data block and no structuredContent, got %+v", res)
+	}
 	var viaMCP map[string]any
-	_ = json.Unmarshal(b, &viaMCP)
+	if err := json.Unmarshal([]byte(res.Content[1].(*sdk.TextContent).Text), &viaMCP); err != nil {
+		t.Fatalf("open_list data block: %v", err)
+	}
 	sameJSON(t, "open over MCP and REST", apiGet(t, ts, "/api/v1/open").js, viaMCP)
 }
 

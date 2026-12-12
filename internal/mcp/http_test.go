@@ -75,10 +75,7 @@ func mustCall(t *testing.T, cs *sdk.ClientSession, name string, args map[string]
 	if err != nil || res.IsError {
 		t.Fatalf("%s: %v %+v", name, err, res)
 	}
-	b, _ := json.Marshal(res.StructuredContent)
-	var m map[string]any
-	_ = json.Unmarshal(b, &m)
-	return m
+	return resultData(t, name, res)
 }
 
 func TestHTTPMatchesStdio(t *testing.T) {

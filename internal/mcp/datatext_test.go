@@ -2,17 +2,17 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
-	"reflect"
+	"strings"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// TestEveryToolRepeatsItsDataAsText calls every registered tool successfully
-// and checks that the last text block decodes to exactly the structured
-// content, so a client that hands the model only text loses nothing (#15).
-func TestEveryToolRepeatsItsDataAsText(t *testing.T) {
+// TestEveryToolSendsItsDataOnceAsText calls every registered tool
+// successfully and checks that the result is exactly a summary and a JSON
+// data block, with no structuredContent. A client that hands the model only
+// text loses nothing (#15), and the data crosses the wire once (#54).
+func TestEveryToolSendsItsDataOnceAsText(t *testing.T) {
 	h := newHarness(t, "claude-ai", "ben")
 	called := map[string]bool{}
 	call := func(name string, args map[string]any) map[string]any {
@@ -25,23 +25,13 @@ func TestEveryToolRepeatsItsDataAsText(t *testing.T) {
 			t.Fatalf("%s failed: %v", name, res.Content)
 		}
 		called[name] = true
-		if len(res.Content) < 2 {
+		if len(res.Content) != 2 {
 			t.Fatalf("%s: want a summary and a data block, got %d block(s)", name, len(res.Content))
 		}
-		text, ok := res.Content[len(res.Content)-1].(*sdk.TextContent)
-		if !ok {
-			t.Fatalf("%s: last block is %T, not text", name, res.Content[len(res.Content)-1])
+		if summary, ok := res.Content[0].(*sdk.TextContent); !ok || summary.Text == "" || strings.Contains(summary.Text, "\n") {
+			t.Errorf("%s: first block is not a one-line summary: %#v", name, res.Content[0])
 		}
-		var fromText, structured map[string]any
-		if err := json.Unmarshal([]byte(text.Text), &fromText); err != nil {
-			t.Fatalf("%s: data block is not JSON: %v\n%s", name, err, text.Text)
-		}
-		b, _ := json.Marshal(res.StructuredContent)
-		_ = json.Unmarshal(b, &structured)
-		if !reflect.DeepEqual(fromText, structured) {
-			t.Errorf("%s: text does not round-trip to structured content\ntext: %s\nstructured: %s", name, text.Text, b)
-		}
-		return structured
+		return resultData(t, name, res)
 	}
 
 	pid := id(call("particular_define", map[string]any{"label": "Project X"}), "particular")
@@ -74,5 +64,25 @@ func TestEveryToolRepeatsItsDataAsText(t *testing.T) {
 		if !called[tool.Name] {
 			t.Errorf("tool %s is not exercised; add it so its text content is checked", tool.Name)
 		}
+	}
+}
+
+// TestErrorsKeepTheirStructuredCopy checks that an error result is unchanged
+// by #54: the text line `<code>: <message>` and structuredContent
+// {"error": {"code", "message"}}, with no data block.
+func TestErrorsKeepTheirStructuredCopy(t *testing.T) {
+	h := newHarness(t, "claude-ai", "ben")
+	res, err := h.cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "unresolved_list", Arguments: map[string]any{"particular_id": "Nobody"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsError || len(res.Content) != 1 {
+		t.Fatalf("want one error text block, got isError=%v, %d block(s)", res.IsError, len(res.Content))
+	}
+	if text := res.Content[0].(*sdk.TextContent).Text; !strings.HasPrefix(text, "not_found: ") {
+		t.Errorf("error text %q, want not_found: …", text)
+	}
+	if got := resultData(t, "unresolved_list", res)["error"].(map[string]any)["code"]; got != "not_found" {
+		t.Errorf("structured error code %v, want not_found", got)
 	}
 }
