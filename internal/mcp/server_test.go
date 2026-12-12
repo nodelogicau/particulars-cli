@@ -66,7 +66,9 @@ func newHarness(t *testing.T, clientName string, author string) *harness {
 	return &harness{t: t, ws: ws, cs: cs}
 }
 
-// call invokes a tool and returns (structured, isError, text).
+// call invokes a tool and returns (structured, isError, text). A successful
+// result's structured value is its JSON data text block; an error's is its
+// structuredContent.
 func (h *harness) call(name string, args map[string]any) (map[string]any, bool, string) {
 	h.t.Helper()
 	res, err := h.cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args})
@@ -79,12 +81,35 @@ func (h *harness) call(name string, args map[string]any) (map[string]any, bool, 
 			text = tc.Text
 		}
 	}
+	return resultData(h.t, name, res), res.IsError, text
+}
+
+// resultData decodes a tool result's structured value: the JSON data text
+// block of a success (#54), the structuredContent of an error.
+func resultData(t *testing.T, name string, res *sdk.CallToolResult) map[string]any {
+	t.Helper()
 	var out map[string]any
-	if res.StructuredContent != nil {
-		b, _ := json.Marshal(res.StructuredContent)
-		_ = json.Unmarshal(b, &out)
+	if res.IsError {
+		if res.StructuredContent != nil {
+			b, _ := json.Marshal(res.StructuredContent)
+			_ = json.Unmarshal(b, &out)
+		}
+		return out
 	}
-	return out, res.IsError, text
+	if res.StructuredContent != nil {
+		t.Errorf("%s: successful result carries structuredContent; its data belongs only in the text block", name)
+	}
+	if len(res.Content) < 2 {
+		t.Fatalf("%s: want a summary and a data block, got %d block(s)", name, len(res.Content))
+	}
+	tc, ok := res.Content[len(res.Content)-1].(*sdk.TextContent)
+	if !ok {
+		t.Fatalf("%s: last block is %T, not text", name, res.Content[len(res.Content)-1])
+	}
+	if err := json.Unmarshal([]byte(tc.Text), &out); err != nil {
+		t.Fatalf("%s: data block is not a JSON object: %v\n%s", name, err, tc.Text)
+	}
+	return out
 }
 
 func (h *harness) ok(name string, args map[string]any) map[string]any {

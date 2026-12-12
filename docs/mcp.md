@@ -336,12 +336,16 @@ ones are refused. A document given both ways merges field by field, a string
 counting as `{ref: string}` — so `document: "session 1"` beside
 `source.document: {ref: "session 1", quote: "…"}` writes the mapping.
 
-A successful result carries its output as structured content and again as a
-JSON text block after a one-line summary, since some clients (Claude Desktop
-among them) show the model only the text.
+A successful result is two text blocks: a one-line summary, then its output as
+compact JSON, equal to the matching CLI verb's `--json` output. It carries no
+`structuredContent`. Clients differ in which copy they pass to the model:
+Claude Desktop, claude.ai and opencode pass only the text, while Claude Code
+passes `structuredContent` when there is one and the text blocks otherwise. So
+the data is sent once, as text, where every client reads it. No tool declares
+an output schema.
 
 Errors are tool results with `isError: true`, a text line `<code>: <message>`, and
-`{"error": {"code", "message"}}` using the CLI's codes (`not_found`, `usage`,
+`structuredContent` `{"error": {"code", "message"}}` using the CLI's codes (`not_found`, `usage`,
 `invalid`, `conflict`, `runtime`).
 
 ## Provenance
