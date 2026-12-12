@@ -13,5 +13,5 @@
 ## 3. Docs and check
 
 - [x] 3.1 `docs/mcp.md`: describe the result shape (summary, then the JSON data, with no `structuredContent`) and say that errors keep theirs.
-- [ ] 3.2 Re-measure over stdio on `particulars-knowledge`: the DKF recall with `entry_limit: 5` and the `compact status` query. Wire bytes should drop from about 15.3 KB and 53.2 KB to about half. Record the numbers on #54.
+- [x] 3.2 Re-measure over stdio on `particulars-knowledge`: the DKF recall with `entry_limit: 5` and the `compact status` query. Wire bytes should drop from about 15.3 KB and 53.2 KB to about half. Record the numbers on #54.
 - [x] 3.3 Run headless Claude Code against the built binary and confirm the model receives the summary and JSON text blocks.
