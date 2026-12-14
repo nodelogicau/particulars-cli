@@ -13,6 +13,7 @@ With `serve --api --http <addr>`, the server SHALL serve the following `GET` vie
 | `/api/v1/conflicts` | none | `conflicts --json` |
 | `/api/v1/recall` | `query`, `topic` (repeatable), `author`, `scope`, `include_retracted`, `limit`, `entry_limit` | `recall --query … --topic … --author … --json` |
 | `/api/v1/resolve` | `ref` (required) | the `particular_resolve` result |
+| `/api/v1/objects/{id}` | none | `show <id> --json` |
 | `/api/v1/objects/{id}/lineage` | `depth` | `lineage <id> --json` |
 | `/api/v1/unresolved` | `particular`, `scope`, `include_none` | `unresolved … --json` |
 | `/api/v1/open` | `particular`, `scope` | `open … --json` |
@@ -61,6 +62,14 @@ With `serve --api --http <addr>`, the server SHALL serve the following `GET` vie
 #### Scenario: Find needs a query
 - **WHEN** `GET /api/v1/find` is requested with no `query`
 - **THEN** the response is 400 with `error.code: "usage"`
+
+#### Scenario: A retracted object over REST equals the CLI
+- **WHEN** `GET /api/v1/objects/{id}` is requested for a retracted claim
+- **THEN** the body parses to the same value as `particulars show <id> --json`, with the retraction's reason
+
+#### Scenario: An unknown object
+- **WHEN** `GET /api/v1/objects/{id}` is requested with a well-formed id that isn't in the workspace
+- **THEN** the response is 404 with `error.code: "not_found"`
 
 ### Requirement: Views are deterministic and cacheable
 Two requests for the same view and parameters, against an unchanged workspace, SHALL return identical bodies. Every successful response SHALL carry a strong `ETag` derived from a hash of its body, and `Cache-Control: no-cache`. A request whose `If-None-Match` matches the current `ETag` SHALL get 304 with no body. `HEAD` SHALL return the headers `GET` would, with no body.
