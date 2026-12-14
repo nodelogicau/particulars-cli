@@ -19,6 +19,17 @@
   - **Skills:** both now point to `show`, so run `particulars skill install`
     again.
   - A particulars extension. `recall`, `lineage` and `find` are unchanged.
+- **MCP tool results send their data once, as text** (#54).
+  - **Before:** a successful result carried its data twice, as
+    `structuredContent` and as a JSON text block.
+  - **Now:** it is two text blocks, the one-line summary and then the JSON
+    data, which still equals the CLI's `--json` output. On the wire it is
+    about half the size: a recall with `entry_limit: 5` went from 15,288 to
+    7,929 bytes.
+  - **Error results are unchanged**, and keep their `structuredContent`.
+  - **BREAKING (MCP):** a program that reads `structuredContent` from a
+    successful result must parse the second text block instead. Claude
+    Desktop, claude.ai, opencode and Claude Code all read the text.
 
 ## v0.25.0 — two skills, served over MCP
 
