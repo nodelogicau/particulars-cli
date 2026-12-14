@@ -30,6 +30,7 @@ in a path segment as `%2F`.
 | `/api/v1/conflicts` | — | `conflicts --json` |
 | `/api/v1/recall` | `query`, `topic`…, `author`, `scope`, `include_retracted`, `limit`, `entry_limit` (at least one of `query`, `topic`, `author`) | `recall --query … --json` |
 | `/api/v1/resolve` | `ref` (required) | `particular_resolve`: `{"particular": null}` when nothing matches |
+| `/api/v1/objects/{id}` | — | `show <id> --json`: one claim or synthesis whole, with its `retraction` when it was withdrawn |
 | `/api/v1/objects/{id}/lineage` | `depth` | `lineage <id> --json` |
 | `/api/v1/unresolved` | `particular`, `scope`, `include_none` | `unresolved --json` |
 | `/api/v1/open` | `particular`, `scope` | `open --json` |

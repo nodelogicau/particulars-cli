@@ -136,6 +136,9 @@ var routes = []route{
 	{"/api/v1/resolve", []param{{name: "ref", required: true}}, graphView(func(c *call, g *store.Graph) (view.Result, error) {
 		return view.Resolve(g, c.str("ref"))
 	})},
+	{"/api/v1/objects/{id}", nil, graphView(func(c *call, g *store.Graph) (view.Result, error) {
+		return view.Show(g, c.path("id"))
+	})},
 	{"/api/v1/objects/{id}/lineage", []param{{name: "depth", kind: integer}}, graphView(func(c *call, g *store.Graph) (view.Result, error) {
 		return view.Lineage(g, c.path("id"), c.num("depth"))
 	})},

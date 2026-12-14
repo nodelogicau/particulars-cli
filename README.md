@@ -183,7 +183,7 @@ Details, tool table, and client configs: [`docs/mcp.md`](docs/mcp.md).
 
 **An app that needs no model** reads the same views over plain REST:
 `serve --api --http` adds `GET /api/v1/…` (recall, conflicts, unresolved, held
-tensions, lineage, topics, status) to the listener, each with the same JSON as
+tensions, single objects, lineage, topics, status) to the listener, each with the same JSON as
 `--json`, with ETags and an OpenAPI document. Run it with `--mcp` and the app and
 the agent share one workspace and one write lock. See [`docs/rest.md`](docs/rest.md).
 
@@ -214,6 +214,7 @@ pushed by a workflow when a knowledge pull request is merged. See
 | `recall [P] [--author W] [--topic T]… [--scope S] [--include-retracted] [--limit N \| --entry-limit N]` | Claims and syntheses in lineage order; current synthesis marked. `--author` returns what a particular asserted or is reported for, labelled `relations`. `--entry-limit` caps each particular's entries, keeping the current synthesis, then unsynthesised entries, then (with `--query`) matching ones, and reports `omitted` |
 | `find <query> [--particular P] [--limit N] [--scope S] [--author W] [--include-retracted]` | The check before asserting: only the claims and syntheses whose content matches, each compact (id, particular, flags, topics, a 200-character excerpt around the match), whole-query matches first, then by the rarity of the words matched, 5 unless `--limit`, with `omitted`; also lists particulars the query names exactly |
 | `topics [P] [--scope S] [--include-retracted]` | Topics in use, with assertion and particular counts |
+| `show <id>` | One claim or synthesis whole, with the fields a `recall` entry has. A retracted one also carries `retraction`: when, why and by whom it was withdrawn, its `kind`, and `superseded_by`. It doesn't say whether the object is current; `recall` does |
 | `lineage <id> [--depth N]` | Provenance tree of a claim or synthesis: synthesis `inputs` by role and inferred claims' `basis`, each object expanded once (`repeated: true` thereafter) |
 | `conflicts [P] [--fail-on-conflicts]` | Unsynthesised claims and stale syntheses per particular, with the tensions held `open` |
 | `unresolved [P] [--include-none] [--scope S]` | What each current synthesis admits it could not settle, oldest first |
@@ -422,7 +423,7 @@ correct writer is minting into.
 
 Implemented: the eight non-federation tools from the DKF spec plus `particular_merge`
 — as CLI verbs and as MCP tools (`serve --mcp`) — and `init`, `index`, `validate`,
-`topics`, `skill`, `workspace`, `publish`, `open`, `find`, `serve --mcp --http` for hosted
+`topics`, `skill`, `workspace`, `publish`, `open`, `find`, `show`, `serve --mcp --http` for hosted
 clients, and read-only REST views (`serve --api`). Not yet: `feed_index`, signing, OAuth or scoped tokens over HTTP, and
 keeping a hosted workspace durable (committing and pushing it is the
 deployment's job).

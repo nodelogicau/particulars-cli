@@ -49,6 +49,7 @@ func TestEveryToolSendsItsDataOnceAsText(t *testing.T) {
 	call("unresolved_list", map[string]any{"include_none": true})
 	call("open_list", map[string]any{})
 	call("claim_find", map[string]any{"query": "Postgres"})
+	call("claim_show", map[string]any{"claim_id": s})
 	call("claim_assert_new", map[string]any{"evidential": "observed", "particular_id": pid, "content": "Uses Postgres 16", "unless_found": "Postgres"})
 	call("claim_assert_new", map[string]any{"evidential": "observed", "particular_id": pid, "content": "Runs on Kubernetes", "unless_found": "Kubernetes"})
 	call("workspace_status", map[string]any{})

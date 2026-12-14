@@ -77,8 +77,8 @@ excerpt around the match. Pass `find` the distinctive words of the claim you
 are about to write, not a question. Words most matches share count for
 little in the ranking, but each word still widens what matches, and a rare
 word you did not mean can still rank an unrelated entry. When an excerpt looks related, read the whole entry
-(`recall` its particular, or `lineage <id>`) before deciding whether to
-extend, reconcile or skip.
+with `show <id>` before deciding whether to extend, reconcile or skip. `show`
+doesn't say whether the entry is current; its flags in `find` do.
 
 Usually you can check and write in one step: `claim assert … --unless-found
 "<distinctive words>"`. Pass two or three words that state the fact. If an
@@ -130,6 +130,7 @@ valid; syntheses always need `harness`.
 | Search by words | `particulars recall --query "<words or question>" --entry-limit 5 [--limit <n>] --json` → `{particulars: [{particular, resolution, entries, omitted}], omitted}`; use when you don't know the thing's name — it matches labels, aliases, and content (any word), exact names first, matching entries `matched: true`, 10 particulars unless `--limit`. Prefer `recall "<thing>"` when you know the name |
 | Record unless already recorded | `particulars claim assert … --unless-found "<distinctive words>" --json` → the claim with `asserted: true`, or, when an entry on the particular already contains every word, `{asserted: false, found: {entries, count, omitted}}` and nothing written (exit 0) |
 | Already recorded? | `particulars find "<distinctive words>" [--particular "<thing>"] [--limit <n>] --json` → `{particulars, entries: [{id, subject, label, current, unsynthesised, open, topics, timestamp, excerpt}], omitted}`; only entries whose content matches, whole-query matches first, then those with the query's rarer words, 5 unless `--limit`; `excerpt` shows the part that matched; `particulars` lists things the query names exactly. Run it before `claim assert` |
+| Read one entry whole | `particulars show <id> --json` → the claim or synthesis with its full `content`, `source`, `scope` and the rest, retracted or not; a retracted one carries `retraction: {timestamp, reason, source, kind, superseded_by}` |
 | Who said what | `particulars recall --author <who> --json` — everything that particular asserted (`relations: [asserted]`) or is reported for (`[reported]`); combinable with a subject |
 | Across things | `particulars recall --topic <t> --json` |
 | What the workspace already uses | `particulars register --json` → `{particulars: [...], topics: [...]}`; read once before choosing a subject or a tag |

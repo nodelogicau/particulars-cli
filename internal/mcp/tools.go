@@ -58,6 +58,9 @@ func (s *Server) registerTools() {
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "claim_find", Annotations: readOnly,
 		Description: "(particulars extension, not part of the DKF tool set) The check to run before asserting: have I already recorded this? Returns only the claims and syntheses whose content contains the query or any of its words (matched as knowledge_recall's query matches), compact — id, subject and label, current/unsynthesised/open flags, topics, timestamp, and a 200-character excerpt centred on the match, without source, basis, inputs, or unresolved. Whole-query matches first, then entries containing the query's rarer words (words that most matches contain count for little), then most recent; limit (default 5) keeps the first N and omitted counts the rest. particulars lists the particulars the query names exactly. Pass the distinctive words of what you are about to write, not a question. Use knowledge_recall for what is believed about a thing. To check and assert in one call, use claim_assert_new."},
 		s.claimFind)
+	sdk.AddTool(s.srv, &sdk.Tool{Name: "claim_show", Annotations: readOnly,
+		Description: "(particulars extension, not part of the DKF tool set) One claim or synthesis whole, by id: full content, source, scope, topics, and basis or inputs. A retracted one also carries retraction: why it was withdrawn (reason, and kind when declared), when, by whom, and superseded_by. Use it to read an entry claim_find excerpted. It does not say whether the claim is current or unsynthesised; knowledge_recall does."},
+		s.claimShow)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "claim_assert_new", InputSchema: withSource[assertNewIn](), Annotations: additive,
 		Description: "(particulars extension, not part of the DKF tool set) claim_assert in one call with its check: asserts the claim unless an unretracted entry on the same particular (or one merged with it), by any author, already contains every word of unless_found. Then nothing is written, and the result is asserted: false with found: those entries, compact as claim_find returns them, at most 5 — not an error. Otherwise the claim is written exactly as claim_assert writes it, and the result is claim_assert's with asserted: true. Pass in unless_found the two or three distinctive words of the claim. When something is found, read it: skip, reconcile with a synthesis, or, if it is not the same fact, write anyway with claim_assert. Takes every claim_assert input."},
 		s.claimAssertNew)
@@ -765,6 +768,17 @@ func (s *Server) claimFind(ctx context.Context, req *sdk.CallToolRequest, in fin
 	return s.withGraph(func(g *store.Graph) (view.Result, error) {
 		return view.Find(g, view.FindParams{Query: in.Query, Particular: in.ParticularID, Limit: in.Limit, Scope: in.Scope, Author: in.Author, IncludeRetracted: in.IncludeRetracted})
 	})
+}
+
+type showIn struct {
+	ClaimID string `json:"claim_id" jsonschema:"a claim or synthesis id"`
+}
+
+func (s *Server) claimShow(ctx context.Context, req *sdk.CallToolRequest, in showIn) (*sdk.CallToolResult, any, error) {
+	if err := view.CheckShowID(in.ClaimID); err != nil {
+		return errResult(err), nil, nil
+	}
+	return s.withGraph(func(g *store.Graph) (view.Result, error) { return view.Show(g, in.ClaimID) })
 }
 
 type topicsIn struct {

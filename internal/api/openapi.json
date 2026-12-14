@@ -381,6 +381,58 @@
         ]
       }
     },
+    "/api/v1/objects/{id}": {
+      "get": {
+        "operationId": "show",
+        "summary": "One claim or synthesis whole, with its retraction when it has one",
+        "responses": {
+          "200": {
+            "description": "The same JSON value as `particulars show <id> --json`. It does not say whether the object is current; recall does.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: If-None-Match matched the ETag."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "A claim or synthesis id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/objects/{id}/lineage": {
       "get": {
         "operationId": "lineage",

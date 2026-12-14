@@ -168,13 +168,16 @@ func TestInstructionsAndPrompt(t *testing.T) {
 	for _, tl := range tools.Tools {
 		names[tl.Name] = tl
 	}
-	for _, n := range []string{"particular_define", "particular_resolve", "particular_merge", "claim_assert", "claim_retract", "synthesis_create", "knowledge_recall", "conflict_detect", "lineage_trace", "topics_list", "unresolved_list", "workspace_status"} {
+	for _, n := range []string{"particular_define", "particular_resolve", "particular_merge", "claim_assert", "claim_retract", "synthesis_create", "knowledge_recall", "conflict_detect", "lineage_trace", "topics_list", "unresolved_list", "claim_show", "workspace_status"} {
 		if names[n] == nil {
 			t.Errorf("missing tool %s", n)
 		}
 	}
 	if !names["knowledge_recall"].Annotations.ReadOnlyHint || !names["particular_define"].Annotations.IdempotentHint || !strings.HasPrefix(names["topics_list"].Description, "(particulars extension") {
 		t.Error("annotations/labels")
+	}
+	if show := names["claim_show"]; show == nil || !show.Annotations.ReadOnlyHint || !strings.HasPrefix(show.Description, "(particulars extension, not part of the DKF tool set)") {
+		t.Errorf("claim_show: %+v", show)
 	}
 }
 
@@ -365,7 +368,7 @@ func TestStdioBinary(t *testing.T) {
 	}
 	defer func() { _ = cs.Close() }()
 	tools, err := cs.ListTools(context.Background(), nil)
-	if err != nil || len(tools.Tools) != 16 {
+	if err != nil || len(tools.Tools) != 17 {
 		t.Fatalf("tools: %v %v", err, tools)
 	}
 	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "workspace_status", Arguments: map[string]any{}})

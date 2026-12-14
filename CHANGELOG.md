@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- **Read one claim or synthesis whole: `particulars show <id>`, MCP
+  `claim_show` and REST `/api/v1/objects/{id}`.**
+  - **Result:** the fields a `recall` entry has, with `content` in full. A
+    retracted object is shown without being asked for, and carries
+    `retraction`: `timestamp`, `reason`, `source`, and `kind` and
+    `superseded_by` when the file has them. The text form prints the
+    retraction above the content.
+  - **Retraction reasons are now given over MCP and REST.** Before, a remote
+    client could learn that a claim was withdrawn and never why; the reason
+    was only in the file. Anyone with access to the server can now read it.
+  - **Not given:** `current`, `unsynthesised` and `open`, which depend on the
+    particular's other claims. `recall` gives them.
+  - **Errors:** an unknown id exits 3. A malformed id, or one of a particular,
+    merge or promotion, exits 2.
+  - **Skills:** both now point to `show`, so run `particulars skill install`
+    again.
+  - A particulars extension. `recall`, `lineage` and `find` are unchanged.
+
 ## v0.25.0 — two skills, served over MCP
 
 - **The MCP server serves its skills over the MCP Skills extension**

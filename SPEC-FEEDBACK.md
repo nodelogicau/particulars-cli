@@ -385,6 +385,23 @@ the intentions and episodes implementations have the same conventions, the
 spec could define REST routes for its tools alongside the MCP tool set, so a
 second implementation is held to them by the bench.
 
+## Open, unfiled: no tool returns a retraction's reason
+
+A `retracted` block records when, why and by whom a claim was withdrawn, and
+optionally its `kind` and `superseded-by`. No tool in the DKF set returns it.
+`knowledge_recall` reduces it to `retracted: true`, and `lineage_trace` gives
+that and the successor. A client without the files can learn that a claim was
+withdrawn and never why, though the reason is what decides whether something
+that rested on the claim still stands.
+
+The implementation added a labelled extension: `particulars show <id>`, the MCP
+tool `claim_show(claim_id)` and the REST view `/api/v1/objects/{id}`. Each
+returns one claim or synthesis with a recall entry's fields, and a `retraction`
+of `timestamp`, `reason`, `source`, `kind?` and `superseded_by?`. `retracted`
+stays a boolean, as in the other read tools. Marks that depend on the rest of
+the particular, such as `current`, are left to recall. Proposal: adopt it as a
+spec tool, or say which existing tool should return the block.
+
 ## 10. Smaller notes ([#10](https://github.com/nodelogicau/particulars/issues/10))
 
 - `DSYNTHESIS` "extends `DCLAIM`" but the example carries `produced-by` and no

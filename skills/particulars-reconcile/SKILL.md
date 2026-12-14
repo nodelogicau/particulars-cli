@@ -27,6 +27,7 @@ and `lineage` why something is believed. Read them, reason, then write the synth
 | Reconcile | `particulars synthesis create --subject "<thing>" --input <id>:thesis --input <id>:antithesis [--input <id>:thesis:qualifying] [--method positions --concludes true\|false] --unresolved "<what remains open>" --content "<resolution with reasoning>" --json` → `{synthesis, settles}` |
 | Tensions held | `particulars open ["<thing>"] [--scope <s>] --json` → `{entries: [{particular, synthesis, timestamp, current, inputs, unresolved}]}`; every `positions` synthesis held open with `--concludes false`, longest held first — what the person is choosing to keep open, to revisit with them, not to settle |
 | Why is it believed | `particulars lineage <id> [--depth <n>] --json` → nested tree of inputs with roles, and of each inferred claim's `basis` |
+| Why was it withdrawn | `particulars show <id> --json` → the object whole, with `retraction: {timestamp, reason, source, kind, superseded_by}`; read it when a synthesis is stale, before you re-synthesise |
 
 **In zsh, brace every id you follow with a colon:** write `--input "${id}:thesis"`,
 not `--input "$id:thesis"`. Quoting is not enough — zsh applies the `:t` history

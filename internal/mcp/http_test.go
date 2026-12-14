@@ -157,7 +157,7 @@ func TestHTTPToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tools, err := cs.ListTools(context.Background(), nil); err != nil || len(tools.Tools) != 16 {
+	if tools, err := cs.ListTools(context.Background(), nil); err != nil || len(tools.Tools) != 17 {
 		t.Errorf("tools: %v %v", err, tools)
 	}
 }

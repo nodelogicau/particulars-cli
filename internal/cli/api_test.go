@@ -14,6 +14,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/nodelogicau/particulars-cli/internal/api"
+	"github.com/nodelogicau/particulars-cli/internal/dkf"
 	pmcp "github.com/nodelogicau/particulars-cli/internal/mcp"
 	"github.com/nodelogicau/particulars-cli/internal/serve"
 	"github.com/nodelogicau/particulars-cli/internal/store"
@@ -106,6 +107,10 @@ func apiWorkspace(t *testing.T) (dir string, ids map[string]string) {
 	ids["d"] = assert(t, "Project Y", "uses MySQL")
 	ids["syn"] = synth(t, ids["y"], []string{ids["c"] + ":thesis", ids["d"] + ":antithesis"})
 	ids["e"] = assert(t, "Project Y", "uses SQLite")
+	ids["gone"] = assert(t, "Project Y", "uses Oracle")
+	if r := run(t, "", "retract", ids["gone"], "--reason", "misread the diagram", "--kind", "defect", "--json"); r.code != 0 {
+		t.Fatalf("retract: %d %s", r.code, r.stderr)
+	}
 	return dir, ids
 }
 
@@ -124,6 +129,8 @@ func TestAPIViewsEqualCLI(t *testing.T) {
 		{"/api/v1/recall?query=Postgres", []string{"recall", "--query", "Postgres"}},
 		{"/api/v1/recall?topic=db", []string{"recall", "--topic", "db"}},
 		{"/api/v1/objects/" + ids["syn"] + "/lineage?depth=1", []string{"lineage", ids["syn"], "--depth", "1"}},
+		{"/api/v1/objects/" + ids["syn"], []string{"show", ids["syn"]}},
+		{"/api/v1/objects/" + ids["gone"], []string{"show", ids["gone"]}},
 		{"/api/v1/unresolved?include_none=true", []string{"unresolved", "--include-none"}},
 		{"/api/v1/open", []string{"open"}},
 		{"/api/v1/open?particular=Project%20X&scope=personal", []string{"open", "Project X", "--scope", "personal"}},
@@ -148,6 +155,10 @@ func TestAPIViewsEqualCLI(t *testing.T) {
 		t.Errorf("one held tension: %s", r.body)
 	}
 
+	if r := apiGet(t, ts, "/api/v1/objects/"+ids["gone"]); r.js["retraction"].(map[string]any)["reason"] != "misread the diagram" {
+		t.Errorf("the retraction's reason over REST: %s", r.body)
+	}
+
 	r := apiGet(t, ts, "/api/v1/resolve?ref=https%3A%2F%2Fexample.org%2Fy")
 	if p, _ := r.js["particular"].(map[string]any); r.status != 200 || p["id"] != ids["y"] {
 		t.Errorf("resolve: %d %s", r.status, r.body)
@@ -167,7 +178,7 @@ func TestAPIViewsEqualCLI(t *testing.T) {
 }
 
 func TestAPIErrors(t *testing.T) {
-	dir, _ := apiWorkspace(t)
+	dir, ids := apiWorkspace(t)
 	ts := apiServer(t, dir, "")
 	for _, c := range []struct {
 		method, path string
@@ -192,6 +203,10 @@ func TestAPIErrors(t *testing.T) {
 		{"GET", "/api/v1/particulars/Project%20X?limit=2&entry_limit=2", 400, "usage"},
 		{"GET", "/api/v1/resolve", 400, "usage"},
 		{"GET", "/api/v1/objects/nonsense/lineage", 400, "usage"},
+		{"GET", "/api/v1/objects/nonsense", 400, "usage"},
+		{"GET", "/api/v1/objects/" + ids["x"], 400, "usage"},
+		{"GET", "/api/v1/objects/" + dkf.NewID(dkf.TypeClaim), 404, "not_found"},
+		{"GET", "/api/v1/objects/" + ids["a"] + "?depth=1", 400, "usage"},
 		{"GET", "/api/v1/nothing", 404, "not_found"},
 		{"GET", "/api/v2/open", 404, "not_found"},
 		{"POST", "/api/v1/particulars/Project%20X", 405, "method_not_allowed"},

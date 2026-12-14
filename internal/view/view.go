@@ -267,6 +267,37 @@ func Lineage(g *store.Graph, id string, depth int) (Result, error) {
 	return Result{"lineage of " + id, tree}, nil
 }
 
+// CheckShowID refuses an id that cannot name a claim or synthesis, before any
+// workspace is read.
+func CheckShowID(id string) error {
+	t, err := dkf.TypeOfID(id)
+	switch {
+	case err != nil:
+		return apperr.Usage("%q is not a valid id", id)
+	case t == dkf.TypeParticular:
+		return apperr.Usage("%s is a particular, not a claim or synthesis; use `particular resolve` for it", id)
+	case !dkf.IsAssertionID(id):
+		return apperr.Usage("%s is a %s record, not a claim or synthesis", id, t)
+	}
+	return nil
+}
+
+// Show is claim_show / `show --json`.
+func Show(g *store.Graph, id string) (Result, error) {
+	if err := CheckShowID(id); err != nil {
+		return Result{}, err
+	}
+	s, err := query.Show(g, id)
+	if err != nil {
+		return Result{}, err
+	}
+	summary := fmt.Sprintf("%s %s", s.Type, s.ID)
+	if s.Retraction != nil {
+		summary += " (retracted)"
+	}
+	return Result{summary, s}, nil
+}
+
 // UnresolvedParams narrows an unresolved listing.
 type UnresolvedParams struct {
 	Particular  string
