@@ -5,10 +5,10 @@ license: MIT
 compatibility: Requires the `particulars` binary on PATH and a DKF workspace (a directory containing dkf.yaml). Shell access required.
 metadata:
   author: nodelogicau
-  version: "dev"
+  version: "0.26.0"
   format: dkf/0.1
 ---
-<!-- installed by particulars dev; regenerate with: particulars skill install -->
+<!-- installed by particulars 0.26.0; regenerate with: particulars skill install -->
 
 This skill extends the `particulars` skill: it assumes that skill's loop
 (register, resolve, recall, find, assert) and its setup, and covers what
