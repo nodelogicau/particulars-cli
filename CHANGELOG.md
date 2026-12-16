@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.26.0 — show one object whole, MCP results sent once
 
 - **Read one claim or synthesis whole: `particulars show <id>`, MCP
   `claim_show` and REST `/api/v1/objects/{id}`.**
