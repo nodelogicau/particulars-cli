@@ -115,6 +115,8 @@ export DKF_HARNESS=claude DKF_MODEL=<your model id>
 
 If this skill is not yet installed for your harness, `particulars skill install`
 does it (`--harness copilot|agents|cursor|agents-md` for others; `skill --help`).
+`--user` installs for every project; GitHub Copilot reads personal skills only
+with `--harness copilot --user`.
 
 A source needs at least one of `author` or `harness`, so an agent acting alone is
 valid; syntheses always need `harness`.

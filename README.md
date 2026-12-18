@@ -122,19 +122,20 @@ any harness with a shell; for one without, see
 [Use from Claude Desktop](#use-from-claude-desktop-or-any-mcp-client). Install both
 for your harness (`<s>` is each skill's name):
 
-| `--harness` | Writes | Read by |
-|---|---|---|
-| `claude` (default) | `.claude/skills/<s>/SKILL.md` | Claude Code, GitHub Copilot |
-| `copilot` | `.github/skills/<s>/SKILL.md` | GitHub Copilot |
-| `agents` | `.agents/skills/<s>/SKILL.md` | GitHub Copilot; the vendor-neutral Agent Skills location |
-| `cursor` | `.cursor/rules/<s>.mdc` | Cursor |
-| `agents-md` | one marker-bounded section in `AGENTS.md` holding both (`--file` to retarget, e.g. `GEMINI.md`) | Codex, Jules, Gemini CLI, Windsurf, Zed, Cursor, Copilot, … |
+| `--harness` | Writes | With `--user` | Read by |
+|---|---|---|---|
+| `claude` (default) | `.claude/skills/<s>/SKILL.md` | `~/.claude/skills/<s>/SKILL.md` | Claude Code; GitHub Copilot in a project only |
+| `copilot` | `.github/skills/<s>/SKILL.md` | `~/.copilot/skills/<s>/SKILL.md` | GitHub Copilot |
+| `agents` | `.agents/skills/<s>/SKILL.md` | `~/.agents/skills/<s>/SKILL.md` | GitHub Copilot; the vendor-neutral Agent Skills location |
+| `cursor` | `.cursor/rules/<s>.mdc` | — | Cursor |
+| `agents-md` | one marker-bounded section in `AGENTS.md` holding both (`--file` to retarget, e.g. `GEMINI.md`) | — | Codex, Jules, Gemini CLI, Windsurf, Zed, Cursor, Copilot, … |
 
 ```sh
-particulars skill install                      # Claude Code (and Copilot)
+particulars skill install                      # this project: Claude Code (and Copilot)
 particulars skill install --harness cursor     # Cursor rule
 particulars skill install --harness agents-md  # section in AGENTS.md; the rest of the file is untouched
-particulars skill install --user               # personal location (claude/copilot/agents presets)
+particulars skill install --user               # every project, Claude Code only
+particulars skill install --user --harness claude --harness copilot  # every project, Claude Code and Copilot
 particulars skill show --harness agents-md     # print any variant to pipe elsewhere
 particulars skill show --skill particulars-reconcile
 ```
@@ -143,10 +144,14 @@ particulars skill show --skill particulars-reconcile
 release with a single skill, run `skill install` again: `--check` reports
 `particulars-reconcile` as `missing` until you do.
 
-**GitHub Copilot reads all three skills directories** (`.claude/skills`,
+**GitHub Copilot reads all three project skills directories** (`.claude/skills`,
 `.github/skills`, `.agents/skills`) — install to exactly one, or it loads the
-skills twice; `install` warns if it sees a second. For a repository serving
-several harnesses, `agents` is the neutral choice. `--dir <path>` writes one
+skills twice; `install` warns if it sees a second. **In your home directory it
+reads only `~/.copilot/skills` and `~/.agents/skills`**, not `~/.claude/skills`,
+so `skill install --user` with the default preset does not reach Copilot: use
+`--harness copilot`, alongside `--harness claude` for both. Keep the skills in
+only one of those two; `install --user` warns likewise. For a repository
+serving several harnesses, `agents` is the neutral choice. `--dir <path>` writes one
 skill's plain `SKILL.md` anywhere (the core unless `--skill` names another) (not useful for Cursor, which ignores `.md` in its rules
 directory).
 

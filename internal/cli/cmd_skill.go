@@ -34,19 +34,28 @@ type preset struct {
 }
 
 var presets = []preset{
-	{"claude", ".claude/skills/{skill}/SKILL.md", ".claude/skills/{skill}/SKILL.md", kindSkillFile, "Claude Code (also read by GitHub Copilot)"},
+	{"claude", ".claude/skills/{skill}/SKILL.md", ".claude/skills/{skill}/SKILL.md", kindSkillFile, "Claude Code; GitHub Copilot in a project only"},
 	{"copilot", ".github/skills/{skill}/SKILL.md", ".copilot/skills/{skill}/SKILL.md", kindSkillFile, "GitHub Copilot"},
-	{"agents", ".agents/skills/{skill}/SKILL.md", ".agents/skills/{skill}/SKILL.md", kindSkillFile, "vendor-neutral Agent Skills location (read by Copilot)"},
+	{"agents", ".agents/skills/{skill}/SKILL.md", ".agents/skills/{skill}/SKILL.md", kindSkillFile, "vendor-neutral Agent Skills location (read by Copilot, project and personal)"},
 	{"cursor", ".cursor/rules/{skill}.mdc", "", kindCursorRule, "Cursor project rule"},
 	{"agents-md", "AGENTS.md", "", kindAgentsSection, "section in AGENTS.md (Codex, Jules, Gemini CLI, Cursor, Copilot, …)"},
 }
 
 func forSkill(tmpl, name string) string { return strings.ReplaceAll(tmpl, "{skill}", name) }
 
-// copilotLocations are the project paths GitHub Copilot loads a skill from;
-// installing one skill to more than one loads it twice.
+// GitHub Copilot loads a skill from each of these locations, so installing one
+// skill to more than one at the same scope loads it twice. See
+// https://docs.github.com/en/copilot/concepts/agents/about-agent-skills.
+//
+// copilotLocations are the project paths, relative to the current directory.
 func copilotLocations(name string) []string {
 	return []string{forSkill(".claude/skills/{skill}/SKILL.md", name), forSkill(".github/skills/{skill}/SKILL.md", name), forSkill(".agents/skills/{skill}/SKILL.md", name)}
+}
+
+// copilotUserLocations are the personal paths, written with a leading "~/".
+// Copilot does not read ~/.claude/skills.
+func copilotUserLocations(name string) []string {
+	return []string{forSkill("~/.copilot/skills/{skill}/SKILL.md", name), forSkill("~/.agents/skills/{skill}/SKILL.md", name)}
 }
 
 // skillsByName resolves --skill values (none = the whole set); an unknown
@@ -110,14 +119,17 @@ Skills (--skill; install writes all of them unless narrowed):
   particulars-reconcile  syntheses: conflicts, unresolved, held tensions
 
 Harness presets (--harness), for each skill <s>:
-  claude     .claude/skills/<s>/SKILL.md   (default; Claude Code, also read by Copilot)
-  copilot    .github/skills/<s>/SKILL.md   (GitHub Copilot)
+  claude     .claude/skills/<s>/SKILL.md   (default; Claude Code; Copilot in a project only)
+  copilot    .github/skills/<s>/SKILL.md   (GitHub Copilot; --user: ~/.copilot/skills)
   agents     .agents/skills/<s>/SKILL.md   (vendor-neutral; read by Copilot)
   cursor     .cursor/rules/<s>.mdc         (Cursor rule)
   agents-md  one bounded section in AGENTS.md holding every skill
              (Codex, Jules, Gemini CLI, Cursor, Copilot, …)
 
-GitHub Copilot reads all three skills directories — install to exactly one.`,
+GitHub Copilot reads all three project skills directories, but only
+~/.copilot/skills and ~/.agents/skills at personal (--user) scope, not
+~/.claude/skills. Install to exactly one Copilot location at each scope;
+install warns if it sees a second.`,
 	}
 	cmd.AddCommand(a.skillShowCmd(), a.skillInstallCmd())
 	return cmd
@@ -180,6 +192,9 @@ func (a *app) skillInstallCmd() *cobra.Command {
 A file this tool did not write (no marker line) is never overwritten without
 --force. For agents-md only a marker-bounded section of the file is owned;
 everything else in AGENTS.md is left byte-for-byte as it was.
+--user writes to the preset's location in your home directory, for every
+project. With the default claude preset that reaches Claude Code only: for
+GitHub Copilot use --harness copilot (both: --harness claude --harness copilot).
 --check compares without writing and exits 4 on drift, ignoring the stamped
 version — use it in CI.`,
 		Args: cobra.NoArgs,
@@ -429,22 +444,43 @@ func checkTarget(t target) (string, error) {
 	return "ok", nil
 }
 
-// duplicateWarnings names other Copilot-readable project locations that
-// already hold a particulars skill, so the user does not load it twice.
+// duplicateWarnings names other Copilot-readable locations at the target's
+// scope (project, or personal for --user) that already hold the same skill,
+// so the user does not load it twice. A target Copilot does not read at that
+// scope, such as a claude --user install, gets no warning.
 func duplicateWarnings(t target) []string {
-	if t.user || t.kind != kindSkillFile || t.harness == "dir" {
+	if t.kind != kindSkillFile || t.harness == "dir" {
 		return nil
 	}
-	var others []string
 	locs := copilotLocations(t.skill.Name)
+	resolve := func(loc string) (string, error) { return filepath.Abs(filepath.FromSlash(loc)) }
+	if t.user {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil
+		}
+		locs = copilotUserLocations(t.skill.Name)
+		resolve = func(loc string) (string, error) {
+			return filepath.Abs(filepath.Join(home, filepath.FromSlash(strings.TrimPrefix(loc, "~/"))))
+		}
+	}
+	var others []string
+	read := false
 	for _, loc := range locs {
-		abs, err := filepath.Abs(filepath.FromSlash(loc))
-		if err != nil || abs == t.path {
+		abs, err := resolve(loc)
+		if err != nil {
+			continue
+		}
+		if abs == t.path {
+			read = true
 			continue
 		}
 		if _, err := os.Stat(abs); err == nil {
 			others = append(others, loc)
 		}
+	}
+	if !read {
+		return nil
 	}
 	sort.Strings(others)
 	if len(others) == 0 {

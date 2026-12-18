@@ -1022,6 +1022,54 @@ func TestSkillHarnessPresets(t *testing.T) {
 	}
 }
 
+// Copilot reads two personal locations (~/.copilot/skills, ~/.agents/skills)
+// and not ~/.claude/skills; --user installs warn only between those two.
+func TestSkillUserCopilotWarning(t *testing.T) {
+	work := t.TempDir()
+	t.Chdir(work)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("DKF_WORKSPACE", "")
+	warnings := func(r result) []any {
+		t.Helper()
+		if r.code != 0 {
+			t.Fatalf("exit %d: %s", r.code, r.stderr)
+		}
+		w, _ := r.js["warnings"].([]any)
+		return w
+	}
+
+	// A project copy is not compared with a personal one.
+	run(t, "", "skill", "install", "--harness", "copilot", "--skill", "particulars")
+	r := run(t, "", "skill", "install", "--harness", "copilot", "--user", "--skill", "particulars", "--json")
+	if w := warnings(r); len(w) != 0 || r.js["path"] != filepath.Join(home, ".copilot", "skills", "particulars", "SKILL.md") {
+		t.Errorf("copilot --user beside a project copy: %+v", r.js)
+	}
+
+	// The second personal Copilot location warns, naming it with ~/.
+	r = run(t, "", "skill", "install", "--harness", "agents", "--user", "--skill", "particulars", "--json")
+	if w := warnings(r); len(w) != 1 || !strings.Contains(w[0].(string), "~/.copilot/skills/particulars/SKILL.md") || !strings.Contains(w[0].(string), "particulars skill") {
+		t.Errorf("agents --user beside ~/.copilot: %+v", w)
+	}
+	r = run(t, "", "skill", "install", "--harness", "copilot", "--user", "--skill", "particulars", "--json")
+	if w := warnings(r); len(w) != 1 || !strings.Contains(w[0].(string), "~/.agents/skills/particulars/SKILL.md") {
+		t.Errorf("copilot --user beside ~/.agents: %+v", w)
+	}
+
+	// Copilot does not read ~/.claude/skills, so a claude --user install is silent.
+	r = run(t, "", "skill", "install", "--user", "--skill", "particulars", "--json")
+	if w := warnings(r); len(w) != 0 || r.js["path"] != filepath.Join(home, ".claude", "skills", "particulars", "SKILL.md") {
+		t.Errorf("claude --user: %+v", r.js)
+	}
+
+	// The whole set: one warning per skill.
+	run(t, "", "skill", "install", "--harness", "agents", "--user")
+	if w := warnings(run(t, "", "skill", "install", "--harness", "copilot", "--user", "--json")); len(w) != 2 {
+		t.Errorf("whole set: %+v", w)
+	}
+}
+
 func TestExportGraph(t *testing.T) {
 	dir := initWS(t, "--base-uri", "https://example.com/p/")
 	define(t, "Project X")

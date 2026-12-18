@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **GitHub Copilot's personal skills: corrected guidance and a duplicate
+  warning.**
+  - **The docs were wrong for `--user`.** The help, the README and the skill
+    said the default `claude` preset is also read by Copilot. That holds only in
+    a project. In your home directory Copilot reads `~/.copilot/skills` and
+    `~/.agents/skills`, not `~/.claude/skills`, so `skill install --user` alone
+    never reached Copilot. Use `skill install --user --harness copilot`, or
+    `--harness claude --harness copilot` for both.
+  - **`skill install --user` now warns** when it installs to one of Copilot's two
+    personal folders and the other already holds the same skill, as project
+    installs already did. It still installs. A `claude --user` install never
+    warns, and a project copy is not compared with a personal one.
+  - **Skills:** the core skill's setup line names the personal Copilot install,
+    so run `particulars skill install` again.
+
 ## v0.26.0 — show one object whole, MCP results sent once
 
 - **Read one claim or synthesis whole: `particulars show <id>`, MCP
