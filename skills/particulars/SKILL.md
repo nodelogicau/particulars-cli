@@ -197,6 +197,25 @@ On failure stderr carries `{"error": {"code", "message"}}`.
   and, ideally, `--quote` with her words. The claim stays `observed` — you
   observed the utterance — and `recall --author jane` finds it, labelled
   `reported`.
+- **Keep advice the person may ask for again, with its specifics.** The
+  person's own facts come first: record each in full, in the context they gave
+  it. Then record an answer, recommendation or contact that you or an earlier
+  assistant gave, if they could come back for it; often the conversation is its
+  only record. Skip general tips. Keep the detail that makes it usable: the
+  name, number, amount, duration or address, and what set each option apart.
+  Write one claim per answer, a list included, as an exception to one statement
+  per claim. File it on what it is about (the recipe, the city), not on the
+  person, where it would crowd out their own facts in a limited recall. Say in
+  the content that it was advice: it is `observed` that the assistant said it,
+  not that it is true.
+
+  ```sh
+  # ✗ the topic survives, the answer is lost
+  --subject "Jane" --content "The assistant gave tips for proving sourdough"
+  # ✓
+  --subject "Sourdough" --content "The assistant recommended proving the sourdough for 4 hours at 24 °C, then overnight in the fridge"
+  ```
+
 - **Pass `--author` only when the author differs from the default** (the human
   you work for, from `dkf.yaml`). It takes a particular id, URI, or name; a
   defined person is written as their URI, and an explicitly passed name that

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Skills: keep advice the person may ask for again, with its specifics.** A
+  new rule asks for the names, numbers, amounts and durations in an answer an
+  assistant gave, in one claim filed on what it is about, after the person's own
+  facts. MCP clients get it with the server's instructions; elsewhere, run
+  `particulars skill install` again.
 - **GitHub Copilot's personal skills: corrected guidance and a duplicate
   warning.**
   - **The docs were wrong for `--user`.** The help, the README and the skill
